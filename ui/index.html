@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="he" dir="rtl" data-paper="a4">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>בדיקת הדפסה — מערכת מבחנים</title>
+  <link rel="stylesheet" href="style.css">
+  <style id="dynamic-page-rule">@page { size: A4; margin: 0; }</style>
+</head>
+<body data-paper="a4">
+  <header class="toolbar no-print">
+    <div class="toolbar-heading">
+      <div class="eyebrow">מערכת מבחנים</div>
+      <h1>בדיקת הדפסה ו־PDF</h1>
+      <p>אב־טיפוס טכני: בדיקת A4, A5, עברית ומעברי עמודים</p>
+    </div>
+
+    <div class="toolbar-actions">
+      <label for="paper-size">גודל נייר</label>
+      <select id="paper-size">
+        <option value="a4" selected>A4</option>
+        <option value="a5">A5 — חוברת</option>
+      </select>
+      <button id="print-button" class="button button-primary" type="button">הדפס</button>
+      <button id="pdf-button" class="button button-gold" type="button">שמור PDF</button>
+    </div>
+    <div id="status-message" class="status" role="status" aria-live="polite">
+      בחר גודל נייר ובדוק את התצוגה המקדימה.
+    </div>
+  </header>
+
+  <main class="preview" aria-label="תצוגה מקדימה של דפי המבחן">
+    <section class="paper first-page">
+      <div class="exam-topline">
+        <span>בס״ד</span>
+        <span class="document-label">בדיקת הדפסה — עמוד ראשון</span>
+      </div>
+
+      <div class="student-meta">
+        <span>שם התלמיד: <i></i></span>
+        <span>שיעור: <i></i></span>
+        <span>ציון: <i></i></span>
+      </div>
+
+      <h2 class="exam-title">מבחן לדוגמה — מערכת מבחנים</h2>
+      <p class="exam-subtitle">עמוד בדיקה בלבד · A4 / A5 · עברית מימין לשמאל</p>
+
+      <div class="questions">
+        <article class="question">
+          <div class="question-row">
+            <strong class="question-number">א.</strong>
+            <div class="question-body">
+              <p class="question-text">שאלת בדיקה ראשונה: האם הטקסט מוצג בכיוון עברי תקין, מימין לשמאל, גם כאשר משולבים בו מספרים כמו 15, 16 ו־22?</p>
+              <ol class="answers">
+                <li>תשובת בדיקה מספר אחת.</li>
+                <li>תשובת בדיקה מספר שתיים.</li>
+                <li>תשובת בדיקה מספר שלוש.</li>
+                <li>תשובת בדיקה מספר ארבע.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <article class="question">
+          <div class="question-row">
+            <strong class="question-number">ב.</strong>
+            <div class="question-body">
+              <p class="question-text">שאלת בדיקה שנייה: שאלה זו נועדה לבדוק שהמספור נשאר מיושר לימין ושכל התשובות נשמרות יחד עם השאלה.</p>
+              <ol class="answers">
+                <li>אפשרות ראשונה עם טקסט קצר.</li>
+                <li>אפשרות שנייה עם טקסט מעט ארוך יותר כדי לבדוק גלישת שורות.</li>
+                <li>אפשרות שלישית.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <article class="question">
+          <div class="question-row">
+            <strong class="question-number">ג.</strong>
+            <div class="question-body">
+              <p class="question-text">שאלת בדיקה שלישית: טקסט ארוך יותר נועד לבדוק את שתי העמודות ואת שבירת השורות. השאלה צריכה להישאר שלמה ולא להיחתך בין שני עמודים.</p>
+              <ol class="answers">
+                <li>תשובה ארוכה יותר לצורך בדיקת גלישת שורה בתוך עמודה צרה, בלי לפגוע ברווחים.</li>
+                <li>תשובה שנייה.</li>
+                <li>תשובה שלישית.</li>
+                <li>תשובה רביעית.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <article class="question">
+          <div class="question-row">
+            <strong class="question-number">ד.</strong>
+            <div class="question-body">
+              <p class="question-text">שאלת בדיקה רביעית: בדוק שהעמודה השנייה מתחילה במיקום צפוי ושסדר השאלות נשאר ברור.</p>
+              <ol class="answers">
+                <li>תשובה אחת.</li>
+                <li>תשובה שתיים.</li>
+                <li>תשובה שלוש.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <article class="question">
+          <div class="question-row">
+            <strong class="question-number">ה.</strong>
+            <div class="question-body">
+              <p class="question-text">שאלת בדיקה חמישית: בדוק שהרווח בין השאלות נעים לקריאה ושאין התנגשות בין מספור השאלה לטקסט.</p>
+              <ol class="answers">
+                <li>תשובה ראשונה.</li>
+                <li>תשובה שנייה.</li>
+                <li>תשובה שלישית.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <footer class="page-footer">עמוד בדיקה 1</footer>
+    </section>
+
+    <section class="paper second-page">
+      <div class="exam-topline">
+        <span>בס״ד</span>
+        <span class="document-label">בדיקת הדפסה — עמוד שני</span>
+      </div>
+
+      <h2 class="continuation-title">המשך המבחן</h2>
+
+      <div class="questions">
+        <article class="question">
+          <div class="question-row">
+            <strong class="question-number">ו.</strong>
+            <div class="question-body">
+              <p class="question-text">שאלת בדיקה שישית: העמוד השני בודק ששבירת העמוד מתבצעת במקום הנכון, בלי לחתוך שאלה.</p>
+              <ol class="answers">
+                <li>תשובה ראשונה.</li>
+                <li>תשובה שנייה.</li>
+                <li>תשובה שלישית.</li>
+                <li>תשובה רביעית.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <article class="question">
+          <div class="question-row">
+            <strong class="question-number">ז.</strong>
+            <div class="question-body">
+              <p class="question-text">שאלת בדיקה שביעית: יש לבדוק שגם העמוד השני שומר על אותם שוליים, גופן, ריווח וכיוון כתיבה.</p>
+              <ol class="answers">
+                <li>אפשרות ראשונה.</li>
+                <li>אפשרות שנייה.</li>
+                <li>אפשרות שלישית.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <article class="question">
+          <div class="question-row">
+            <strong class="question-number">ח.</strong>
+            <div class="question-body">
+              <p class="question-text">שאלת בדיקה שמינית: שמור את הקובץ כ־PDF ובדוק שניתן לפתוח אותו גם לאחר סגירת התוכנה.</p>
+              <ol class="answers">
+                <li>תשובה ראשונה.</li>
+                <li>תשובה שנייה.</li>
+                <li>תשובה שלישית.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <footer class="page-footer">עמוד בדיקה 2</footer>
+    </section>
+  </main>
+
+  <script src="print-probe.js"></script>
+</body>
+</html>
