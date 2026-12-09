@@ -11,7 +11,7 @@
 ## דרישות סביבת פיתוח
 
 - Windows 10 ומעלה.
-- Python 3.10 ומעלה לצורכי פיתוח בלבד.
+- Python 3.13 ומעלה לצורכי פיתוח בלבד.
 - Microsoft Edge WebView2 Runtime.
 - אין שימוש ב־Electron או ב־Node.js.
 
@@ -22,14 +22,14 @@
 פתח PowerShell בתיקיית הפרויקט והריץ:
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python app.py
 ```
 
-אם פקודת `py -3.12` אינה זמינה, יש להתקין Python 3.12 ל־Windows ולהפעיל את האפשרות שמוסיפה את Python ל־PATH.
+אם פקודת `py -3.13` אינה זמינה, יש להתקין Python 3.13 ל־Windows ולהפעיל את האפשרות שמוסיפה את Python ל־PATH.
 
 ## בדיקת הדפסה
 
