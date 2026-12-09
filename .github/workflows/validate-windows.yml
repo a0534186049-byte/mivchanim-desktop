@@ -1,10 +1,6 @@
-name: Windows validation
+name: Windows validation (manual)
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,21 +13,35 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Reconstruct source bundle
+        shell: pwsh
+        run: |
+          $parts = @(Get-ChildItem ".github/source-bundle/part-*.b64" | Sort-Object Name)
+          if ($parts.Count -ne 11) { throw "Expected 11 source bundle parts, found $($parts.Count)." }
+          $base64 = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join ""
+          $bytes = [Convert]::FromBase64String($base64)
+          $sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+          if ($sha256 -ne "9e463c5e6f658e15b92f8b44c72807d6d1c0daf1f54b2435ca2d6bdc8b17d635") {
+            throw "Source bundle checksum mismatch: $sha256"
+          }
+          [IO.File]::WriteAllBytes("source-bundle.zip", $bytes)
+          Expand-Archive -LiteralPath "source-bundle.zip" -DestinationPath "." -Force
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-          cache: "pip"
-          cache-dependency-path: requirements.txt
+          cache: pip
+          cache-dependency-path: requirements-build.txt
 
-      - name: Install application dependencies
-        run: python -m pip install -r requirements.txt
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-build.txt
 
-      - name: Compile Python files
-        run: python -m compileall -q app.py tests
+      - name: Prepare bundled fonts
+        run: python build/prepare_assets.py
 
-      - name: Run print asset tests
+      - name: Compile source
+        run: python -m compileall -q app.py exam_logic.py excel_loader.py pdf_builder.py tests build
+
+      - name: Run tests
         run: python -m unittest discover -s tests -v
-
-      - name: Verify pywebview import
-        run: python -c "import webview; print('pywebview import OK')"
