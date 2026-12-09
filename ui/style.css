@@ -1,0 +1,295 @@
+:root {
+  color-scheme: light;
+  font-family: "David Libre", "Frank Ruehl Libre", "Times New Roman", serif;
+  color: #272621;
+  background: #e8e5dd;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 24px 18px 48px;
+  background: #e8e5dd;
+}
+
+.toolbar {
+  max-width: 1120px;
+  margin: 0 auto 24px;
+  padding: 22px 26px;
+  border: 1px solid #c4b58f;
+  border-top: 4px double #9b7b3d;
+  background: #f8f5ed;
+  box-shadow: 0 5px 18px rgba(30, 28, 22, .12);
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto;
+  gap: 12px 24px;
+  align-items: center;
+}
+
+.eyebrow {
+  color: #8a6c36;
+  font-size: 13px;
+  letter-spacing: .08em;
+}
+
+.toolbar h1 {
+  margin: 3px 0 4px;
+  color: #18283d;
+  font-size: 30px;
+}
+
+.toolbar p {
+  margin: 0;
+  color: #696457;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.toolbar-actions label {
+  font-weight: 700;
+  margin-inline-start: 4px;
+}
+
+select, .button {
+  min-height: 40px;
+  border: 1px solid #b8ad96;
+  border-radius: 2px;
+  padding: 7px 13px;
+  font: inherit;
+  font-size: 15px;
+}
+
+select { background: #fffdf8; }
+
+.button {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.button-primary {
+  color: white;
+  border-color: #20334b;
+  background: #20334b;
+}
+
+.button-gold {
+  color: #2c2618;
+  border-color: #a58a52;
+  background: #d9c18c;
+}
+
+.button:hover { filter: brightness(1.05); }
+
+.status {
+  grid-column: 1 / -1;
+  min-height: 22px;
+  color: #43543b;
+  font-weight: 700;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.paper {
+  width: 210mm;
+  height: 297mm;
+  padding: 12mm 15mm;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: #fff;
+  box-shadow: 0 3px 18px rgba(30, 28, 22, .18);
+}
+
+body[data-paper="a5"] .paper {
+  width: 148mm;
+  height: 210mm;
+  padding: 10mm;
+}
+
+.exam-topline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 7mm;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.document-label {
+  color: #68645b;
+  font-weight: 400;
+}
+
+.student-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7mm;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.student-meta i {
+  display: inline-block;
+  width: 28mm;
+  height: 1em;
+  border-bottom: 1px solid #333;
+  vertical-align: bottom;
+}
+
+.exam-title {
+  margin: 0 0 3px;
+  text-align: center;
+  color: #171f2b;
+  font-size: 25px;
+}
+
+.exam-subtitle {
+  margin: 0 0 8mm;
+  text-align: center;
+  color: #555;
+  font-size: 13px;
+}
+
+.continuation-title {
+  margin: 0 0 8mm;
+  text-align: center;
+  color: #171f2b;
+  font-size: 22px;
+}
+
+.questions {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  column-count: 2;
+  column-gap: 18px;
+  column-fill: auto;
+  overflow: hidden;
+}
+
+.question {
+  width: 100%;
+  display: inline-block;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  margin: 0 0 10px;
+}
+
+.question-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.question-number {
+  flex: 0 0 18px;
+  font-size: 14px;
+}
+
+.question-body { flex: 1 1 auto; min-width: 0; }
+
+.question-text {
+  margin: 0 0 4px;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.answers {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: answer;
+}
+
+.answers li {
+  counter-increment: answer;
+  display: flex;
+  gap: 5px;
+  margin: 0 0 2px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.answers li::before {
+  content: counter(answer) ".";
+  flex: 0 0 14px;
+  font-weight: 700;
+  direction: ltr;
+}
+
+.page-footer {
+  flex: 0 0 auto;
+  margin-top: 5mm;
+  padding-top: 2mm;
+  border-top: 1px solid #d8d4ca;
+  text-align: center;
+  color: #777;
+  font-size: 10px;
+}
+
+@media (max-width: 900px) {
+  .toolbar { grid-template-columns: 1fr; }
+  .paper { max-width: 100%; }
+}
+
+@media print {
+  @page { size: A4; margin: 0; }
+
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto;
+    min-width: 0;
+    background: #fff !important;
+  }
+
+  .no-print { display: none !important; }
+
+  .preview {
+    display: block;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+  }
+
+  .paper {
+    width: 210mm !important;
+    height: 297mm !important;
+    margin: 0 !important;
+    padding: 12mm 15mm !important;
+    box-shadow: none !important;
+    overflow: hidden;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  body[data-paper="a5"] .paper {
+    width: 148mm !important;
+    height: 210mm !important;
+    padding: 10mm !important;
+  }
+
+  .paper:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  * {
+    -webkit-print-color-adjust: economy !important;
+    print-color-adjust: economy !important;
+  }
+}
