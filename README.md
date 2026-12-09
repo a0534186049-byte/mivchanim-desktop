@@ -8,28 +8,46 @@
 
 האב־טיפוס אינו הגרסה הסופית של ממשק התוכנה.
 
-## דרישות סביבת פיתוח
+## דרישות סביבת פיתוח לבדיקה
 
 - Windows 10 ומעלה.
-- Python 3.13 ומעלה לצורכי פיתוח בלבד.
+- Python 3.13 לצורכי פיתוח ובדיקה בלבד.
 - Microsoft Edge WebView2 Runtime.
 - אין שימוש ב־Electron או ב־Node.js.
 
 בתוכנה הסופית המשתמש לא יצטרך להתקין Python או להפעיל שורת פקודה.
 
-## הרצה מקומית
+## התקנת Python
 
-פתח PowerShell בתיקיית הפרויקט והריץ:
+הורד את מתקין Python 3.13.17 ל־Windows 64-bit מהקישור הרשמי:
+
+https://www.python.org/ftp/python/3.13.17/python-3.13.17-amd64.exe
+
+בעת ההתקנה סמן את האפשרות **Add python.exe to PATH**, ואז בחר Install Now.
+
+אם WebView2 Runtime אינו מותקן במחשב, הורד והתקן את Evergreen Standalone Installer בגרסת x64 מתוך האתר הרשמי של Microsoft:
+
+https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+
+## הורדת הפרויקט והרצה
+
+1. הורד את המאגר באמצעות Code → Download ZIP.
+2. חלץ את קובץ ה־ZIP לתיקייה במחשב.
+3. פתח את התיקייה שחילצת.
+4. בשורת הכתובת של סייר הקבצים כתוב `powershell` והקש Enter.
+5. בחלון PowerShell הרץ את הפקודות הבאות, אחת אחרי השנייה:
 
 ```powershell
+py -3.13 --version
 py -3.13 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python app.py
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
 ```
 
-אם פקודת `py -3.13` אינה זמינה, יש להתקין Python 3.13 ל־Windows ולהפעיל את האפשרות שמוסיפה את Python ל־PATH.
+אין צורך להפעיל את סביבת העבודה באמצעות Activate.ps1. הפקודות משתמשות ישירות ב־Python שבתיקיית `.venv`.
+
+התקנת Python והחבילות נדרשת רק לצורך בדיקת הפיתוח. לאחר ההתקנה הראשונית, אפשר להפעיל את בדיקת ההדפסה גם ללא חיבור רשת.
 
 ## בדיקת הדפסה
 
