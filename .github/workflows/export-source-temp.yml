@@ -23,7 +23,8 @@ jobs:
           $bytes = [Convert]::FromBase64String($base64)
           $sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
           if ($sha256 -ne "9e463c5e6f658e15b92f8b44c72807d6d1c0daf1f54b2435ca2d6bdc8b17d635") { throw "Source bundle checksum mismatch: $sha256" }
-          Expand-Archive -InputObject $bytes -DestinationPath "unpacked" -Force
+          [IO.File]::WriteAllBytes("source-bundle.zip", $bytes)
+          Expand-Archive -LiteralPath "source-bundle.zip" -DestinationPath "unpacked" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: Unpacked-Mivchanim-Source
