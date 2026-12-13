@@ -198,6 +198,10 @@ FONT_NAME = "David Libre"
     s=once(s,'resource_path("assets/FrankRuhlLibre-Regular.ttf"),\n        resource_path("assets/FrankRuhlLibre-Bold.ttf"),',
              'resource_path("assets/DavidLibre-Regular.ttf"),\n        resource_path("assets/DavidLibre-Bold.ttf"),',"font paths")
     s=s.replace('"Frank Ruhl Libre"','FONT_NAME')
+    s=s.replace("import random\\nimport sys", "import random\\nimport re\\nimport sys")
+    s=s.replace('bg="#f4efe4"', 'bg="#EAF5F2"')
+    s=s.replace('bg="#d9d4c9"', 'bg="#E6F1EF"')
+    s=s.replace('highlightbackground="#b9ae98"', 'highlightbackground="#C8DEDA"')
     s=once(s,'class ExamApp(tk.Tk):',WIDGETS+'\n\nclass ExamApp(tk.Tk):',"widget classes")
     s=re.sub(r'    def _configure_styles\(self\) -> None:\n.*?(?=    def _label\()',
         '    def _configure_styles(self) -> None:\n        style = ttk.Style(self)\n        try:\n            style.theme_use("clam")\n        except tk.TclError:\n            pass\n        style.configure("TScrollbar", background=MINT, troughcolor=BG, bordercolor=BG, arrowcolor=TEAL_DARK, relief="flat")\n\n',
@@ -335,12 +339,12 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
     label_width = max(15.0, size * 1.8)
     body_width = column_width - label_width
     answer_size = size * 0.96
-    parts = [_ensure_period(question.question)]
+    parts = [question.question.strip()]
     if question.question_type == "gapat":
         parts.append("[תוס׳]")
     if question.page_text:
         parts.append(f"({format_hebrew_gematria(question.page_text)})")
-    question_text = _superscript_digits(" ".join(part for part in parts if part))
+    question_text = _superscript_digits(_ensure_period(" ".join(part for part in parts if part)))
     q_para = _paragraph(question_text, font=bold_font, size=size,
         leading=size * (1.24 if compact else 1.38), bold=True)
     _, body_height = q_para.wrap(body_width, 10000)
