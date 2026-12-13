@@ -12,7 +12,7 @@
 - גופן David Libre מוטמע מקומית.
 
 ## הפעלה למפתח
-דרישות: Windows 10 ומעלה, Python 3.13 ו־WebView2 בהתאם לסביבת Windows.
+דרישות לבנייה: Windows 10 ומעלה ו־Python 3.13. ממשק הגרסה הנוכחית מבוסס Tkinter, ותצוגת ה־PDF נעשית באמצעות PDFium. אין שימוש ב־Electron, ב־Node.js או ב־WebView2 בקוד הענף הזה.
 
 ~~~powershell
 py -3.13 -m venv .venv
@@ -22,7 +22,7 @@ python build/prepare_assets.py
 ~~~
 
 ## בניית מתקין Windows
-GitHub Actions בונה את Mivchanim-Setup.exe באמצעות PyInstaller ו־Inno Setup. המשתמש הסופי אינו צריך להתקין Python או Node.js. הגופן נארז מראש, ולכן התוכנה אינה צריכה חיבור רשת בזמן הפעלה.
+GitHub Actions בונה את Mivchanim-Setup.exe באמצעות PyInstaller ו־Inno Setup. המשתמש הסופי אינו צריך להתקין Python או Node.js. הגופן ורכיבי התוכנה נארזים במתקין, ולכן התוכנה אינה צריכה חיבור רשת בזמן הפעלה.
 
 ## קובץ Excel
 הקובץ נקרא בלבד. המערכת משתמשת בעמודות A–I: קטגוריה, גרש״י/גפ״ת, דף, שאלה, תשובה 1–4 ותשובה נכונה (מידע בלבד).
