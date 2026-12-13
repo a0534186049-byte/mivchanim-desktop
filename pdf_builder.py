@@ -1,0 +1,302 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from io import BytesIO
+from pathlib import Path
+import html
+import os
+import sys
+
+try:
+    from bidi.algorithm import get_display
+except ImportError:  # The packaged build includes python-bidi; this is a development fallback.
+    import re
+    def get_display(text: str) -> str:
+        parts = re.findall(r"[0-9]+|[A-Za-z]+|[א-ת]+|[^0-9A-Za-zא-ת]+", text or "")
+        parts.reverse()
+        return "".join(part[::-1] if re.fullmatch(r"[א-ת]+", part) else part for part in parts)
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_RIGHT
+from reportlab.lib.pagesizes import A4, A5
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen import canvas
+from reportlab.platypus import Paragraph
+
+from exam_logic import ExamResult, Question, format_hebrew_gematria, number_to_gematria
+
+
+@dataclass(slots=True)
+class _QuestionBlock:
+    question: Question
+    index: int
+    paragraphs: list[Paragraph]
+    height: float
+    gap: float
+
+
+@dataclass(slots=True)
+class _PlacedBlock:
+    block: _QuestionBlock
+    x: float
+    top: float
+
+
+def _asset_path(name: str) -> Path:
+    root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return root / "assets" / name
+
+
+def _register_fonts() -> tuple[str, str]:
+    regular = _asset_path("FrankRuhlLibre-Regular.ttf")
+    bold = _asset_path("FrankRuhlLibre-Bold.ttf")
+    if not regular.is_file():
+        candidates = [
+            Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / "times.ttf",
+            Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / "arial.ttf",
+            Path("/usr/share/fonts/truetype/noto/NotoSerifHebrew-Regular.ttf"),
+            Path("/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"),
+        ]
+        regular = next((item for item in candidates if item.is_file()), None)
+    if regular is None or not Path(regular).is_file():
+        raise RuntimeError("לא נמצא גופן עברי מתאים ליצירת PDF.")
+
+    regular_name = "MivchanimHebrew"
+    bold_name = regular_name
+    if regular_name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(regular_name, str(regular)))
+    if not bold.is_file():
+        bold_candidates = [
+            Path("/usr/share/fonts/truetype/noto/NotoSerifHebrew-Bold.ttf"),
+            Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / "timesbd.ttf",
+        ]
+        bold = next((item for item in bold_candidates if item.is_file()), regular)
+    if bold.is_file():
+        bold_name = "MivchanimHebrewBold"
+        if bold_name not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont(bold_name, str(bold)))
+    pdfmetrics.registerFontFamily(
+        regular_name,
+        normal=regular_name,
+        bold=bold_name,
+        italic=regular_name,
+        boldItalic=bold_name,
+    )
+    return regular_name, bold_name
+
+
+def _visual(text: str) -> str:
+    # ReportLab's canvas is left-to-right; convert Hebrew to visual order first.
+    return get_display(text or "")
+
+
+def _paragraph(text: str, *, font: str, size: float, leading: float, bold: bool = False) -> Paragraph:
+    safe = html.escape(text, quote=False)
+    style = ParagraphStyle(
+        name=f"mivchanim-{font}-{size}-{int(bold)}",
+        fontName=font,
+        fontSize=size,
+        leading=leading,
+        alignment=TA_RIGHT,
+        textColor=colors.HexColor("#171717"),
+        splitLongWords=1,
+        allowWidows=0,
+        allowOrphans=0,
+        spaceAfter=0,
+        spaceBefore=0,
+        wordWrap="LTR",
+    )
+    return Paragraph(_visual(safe), style)
+
+
+def _make_block(question: Question, index: int, column_width: float, font: str, bold_font: str, size: float, compact: bool) -> _QuestionBlock:
+    label = number_to_gematria(index + 1) + "."
+    page_label = f" ({format_hebrew_gematria(question.page_text)})" if question.page_text else ""
+    type_label = " [תוס׳]" if question.question_type == "gapat" else ""
+    question_line = f"{label} {question.question.rstrip(' .')}.{type_label}{page_label}"
+    q_para = _paragraph(question_line, font=bold_font, size=size, leading=size * (1.18 if compact else 1.32), bold=True)
+    _, q_height = q_para.wrap(column_width, 10000)
+
+    answer_paragraphs: list[Paragraph] = []
+    answer_size = size * 0.96
+    for number, answer in enumerate(question.answers, start=1):
+        if not answer.strip():
+            continue
+        answer_text = f"{number}. {answer}"
+        para = _paragraph(answer_text, font=font, size=answer_size, leading=answer_size * (1.18 if compact else 1.30))
+        _, height = para.wrap(column_width, 10000)
+        answer_paragraphs.append(para)
+
+    gap = size * (0.45 if compact else 0.95)
+    answer_gap = size * (0.05 if compact else 0.18)
+    total_height = q_height + gap
+    if answer_paragraphs:
+        total_height += sum(p.height for p in answer_paragraphs) + answer_gap * (len(answer_paragraphs) - 1)
+    return _QuestionBlock(question, index, [q_para, *answer_paragraphs], total_height, gap)
+
+
+def _fit_one_page(blocks: list[_QuestionBlock], column_height: float) -> bool:
+    column = 0
+    used = 0.0
+    for block in blocks:
+        if block.height > column_height:
+            return False
+        if used + block.height <= column_height:
+            used += block.height
+        else:
+            column += 1
+            used = block.height
+            if column >= 2:
+                return False
+    return True
+
+
+def _paginate(blocks: list[_QuestionBlock], first_height: float, later_height: float) -> list[list[list[_PlacedBlock]]]:
+    pages: list[list[list[_PlacedBlock]]] = [[[], []]]
+    page_index = 0
+    column_index = 0
+    used = 0.0
+    for block in blocks:
+        while True:
+            available = first_height if page_index == 0 else later_height
+            if block.height > available:
+                raise RuntimeError(
+                    f"שאלה מספר {block.index + 1} ארוכה מדי לעמוד גם לאחר הקטנת הגופן. "
+                    "יש לקצר את נוסח השאלה או התשובות באקסל."
+                )
+            if used + block.height <= available:
+                break
+            column_index += 1
+            used = 0.0
+            if column_index >= 2:
+                page_index += 1
+                pages.append([[], []])
+                column_index = 0
+        pages[page_index][column_index].append(_PlacedBlock(block=block, x=0, top=0))
+        used += block.height
+    return pages
+
+
+def _draw_header(pdf: canvas.Canvas, result: ExamResult, page_width: float, page_height: float, font: str, bold_font: str, margin_x: float) -> float:
+    top = page_height - 30
+    pdf.setFillColor(colors.HexColor("#17283f"))
+    pdf.setFont(bold_font, 10)
+    pdf.drawRightString(page_width - margin_x, top, _visual("בס״ד"))
+
+    meta_y = top - 31
+    pdf.setFillColor(colors.HexColor("#242424"))
+    pdf.setFont(font, 9.5)
+    pdf.drawRightString(page_width - margin_x, meta_y, _visual("שם התלמיד: __________________"))
+    pdf.drawCentredString(page_width / 2, meta_y, _visual("שיעור: __________"))
+    pdf.drawString(margin_x, meta_y, _visual("ציון: ______"))
+
+    title_y = meta_y - 33
+    pdf.setFillColor(colors.HexColor("#17283f"))
+    pdf.setFont(bold_font, 19 if page_height > 700 else 15)
+    pdf.drawCentredString(page_width / 2, title_y, _visual(result.title))
+
+    subtitle_y = title_y - 22
+    pdf.setFillColor(colors.HexColor("#5e574a"))
+    pdf.setFont(font, 9.5)
+    if result.subtitle:
+        pdf.drawCentredString(page_width / 2, subtitle_y, _visual(result.subtitle))
+    return subtitle_y - 24
+
+
+def _draw_blocks(pdf: canvas.Canvas, page_columns: list[list[_PlacedBlock]], *, page_width: float, page_height: float, margin_x: float, margin_bottom: float, first_page: bool, content_top: float, gap: float) -> None:
+    gutter = 18
+    usable_width = page_width - 2 * margin_x - gutter
+    column_width = usable_width / 2
+    # RTL page flow: the first column is the right-hand column.
+    x_positions = [page_width - margin_x - column_width, margin_x]
+    available_height = content_top - margin_bottom
+
+    for col_index, placed_blocks in enumerate(page_columns):
+        cursor = content_top
+        for placed in placed_blocks:
+            block = placed.block
+            y = cursor
+            paragraphs = block.paragraphs
+            q_para = paragraphs[0]
+            q_height = q_para.height
+            q_para.drawOn(pdf, x_positions[col_index], y - q_height)
+            y -= q_height + block.gap
+            for answer_index, para in enumerate(paragraphs[1:]):
+                para.drawOn(pdf, x_positions[col_index], y - para.height)
+                y -= para.height
+                if answer_index < len(paragraphs[1:]) - 1:
+                    y -= max(1.0, para.style.leading * 0.05)
+            cursor -= block.height
+            cursor -= gap
+
+
+def build_exam_pdf(result: ExamResult) -> bytes:
+    regular_font, bold_font = _register_fonts()
+    page_size = A4 if result.paper == "a4" else A5
+    page_width, page_height = page_size
+    margin_x = 42 if result.paper == "a4" else 30
+    margin_bottom = 35 if result.paper == "a4" else 25
+    # The header occupies about 140 pt on both paper sizes; leave no less
+    # room than the actual header-to-content gap on A5.
+    first_top = page_height - (145 if result.paper == "a4" else 140)
+    later_top = page_height - (42 if result.paper == "a4" else 32)
+    first_height = first_top - margin_bottom
+    later_height = later_top - margin_bottom
+    gutter = 18
+    column_width = (page_width - 2 * margin_x - gutter) / 2
+
+    compact_blocks: list[_QuestionBlock] = []
+    fit = False
+    for size in (10.0, 9.5, 9.0):
+        compact_blocks = [
+            _make_block(q, i, column_width, regular_font, bold_font, size, compact=True)
+            for i, q in enumerate(result.questions)
+        ]
+        if _fit_one_page(compact_blocks, first_height):
+            fit = True
+            break
+
+    if fit:
+        blocks = compact_blocks
+        pages = _paginate(blocks, first_height, later_height)
+    else:
+        blocks = []
+        pages = []
+        for size in (11.0, 10.0, 9.0, 8.5):
+            blocks = [
+                _make_block(q, i, column_width, regular_font, bold_font, size, compact=False)
+                for i, q in enumerate(result.questions)
+            ]
+            try:
+                pages = _paginate(blocks, first_height, later_height)
+                break
+            except RuntimeError:
+                pages = []
+        if not pages:
+            raise RuntimeError("לא ניתן לפרוס את אחת השאלות בעמוד. יש לקצר את נוסח השאלה או התשובות.")
+
+    output = BytesIO()
+    pdf = canvas.Canvas(output, pagesize=page_size, pageCompression=1)
+    pdf.setTitle(result.title)
+    pdf.setAuthor("מערכת מבחנים")
+    for page_index, columns in enumerate(pages):
+        if page_index == 0:
+            content_top = _draw_header(pdf, result, page_width, page_height, regular_font, bold_font, margin_x)
+        else:
+            content_top = later_top
+        _draw_blocks(
+            pdf,
+            columns,
+            page_width=page_width,
+            page_height=page_height,
+            margin_x=margin_x,
+            margin_bottom=margin_bottom,
+            first_page=(page_index == 0),
+            content_top=content_top,
+            gap=2.5,
+        )
+        pdf.showPage()
+    pdf.save()
+    return output.getvalue()
