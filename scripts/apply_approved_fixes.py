@@ -202,6 +202,12 @@ FONT_NAME = "David Libre"
     s=s.replace('bg="#f4efe4"', 'bg="#EAF5F2"')
     s=s.replace('bg="#d9d4c9"', 'bg="#E6F1EF"')
     s=s.replace('highlightbackground="#b9ae98"', 'highlightbackground="#C8DEDA"')
+    for old_color, new_color in {
+        "#fffaf0": "#F3F8F7", "#d2c7b0": "#B8DAD5", "#8f784d": "#70C5BE",
+        "#f0dfb8": "#DDF2EF", "#fffdf8": "#FFFFFF", "#c9c0ae": "#C8DEDA",
+        "#c6ac77": "#70C5BE", "#eee8da": "#DDF2EF", "#5e574a": "#637978",
+    }.items():
+        s=s.replace(old_color, new_color)
     s=once(s,'class ExamApp(tk.Tk):',WIDGETS+'\n\nclass ExamApp(tk.Tk):',"widget classes")
     s=re.sub(r'    def _configure_styles\(self\) -> None:\n.*?(?=    def _label\()',
         '    def _configure_styles(self) -> None:\n        style = ttk.Style(self)\n        try:\n            style.theme_use("clam")\n        except tk.TclError:\n            pass\n        style.configure("TScrollbar", background=MINT, troughcolor=BG, bordercolor=BG, arrowcolor=TEAL_DARK, relief="flat")\n\n',
@@ -344,7 +350,8 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
         parts.append("[תוס׳]")
     if question.page_text:
         parts.append(f"({format_hebrew_gematria(question.page_text)})")
-    question_text = _superscript_digits(_ensure_period(" ".join(part for part in parts if part)))
+    parts[0] = _superscript_digits(re.sub(r"[.!?…,:;]+$", "", parts[0]).rstrip())
+    question_text = _ensure_period(" ".join(part for part in parts if part))
     q_para = _paragraph(question_text, font=bold_font, size=size,
         leading=size * (1.24 if compact else 1.38), bold=True)
     _, body_height = q_para.wrap(body_width, 10000)
@@ -514,6 +521,10 @@ def cleanup():
 
 
 def main():
+    marker = ROOT / "scripts" / ".approved-fixes-applied"
+    if marker.exists():
+        print("Approved UI/PDF corrections were already applied.")
+        return
     patch_app()
     patch_logic()
     patch_pdf()
@@ -521,6 +532,8 @@ def main():
     patch_tests()
     patch_readme()
     cleanup()
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("Applied once by GitHub Actions.\n", encoding="utf-8")
     print("Approved turquoise UI and PDF fixes applied.")
 
 
