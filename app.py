@@ -15,16 +15,21 @@ from pdf_builder import build_exam_pdf
 
 
 APP_NAME = "מערכת מבחנים"
-BG = "#e8e4da"
-PANEL = "#fbf8f0"
-NAVY = "#17283f"
-NAVY_LIGHT = "#243a56"
-GOLD = "#b69a62"
-GOLD_PALE = "#e8dbb7"
-INK = "#24231f"
-MUTED = "#716c61"
-RED = "#9f3b32"
-GREEN = "#47664d"
+BG = "#F3F8F7"
+PANEL = "#FFFFFF"
+NAVY = "#164E56"
+NAVY_LIGHT = "#1D6870"
+GOLD = "#279B9B"
+GOLD_PALE = "#DDF2EF"
+TEAL_DARK = "#164E56"
+TEAL = "#279B9B"
+TEAL_SOFT = "#70C5BE"
+MINT = "#DDF2EF"
+INK = "#263C3C"
+MUTED = "#637978"
+RED = "#B04B55"
+GREEN = "#2E7770"
+FONT_NAME = "David Libre"
 
 
 def resource_path(relative: str) -> Path:
@@ -56,8 +61,8 @@ def save_settings(values: dict) -> None:
 
 def register_private_font() -> None:
     font_paths = [
-        resource_path("assets/FrankRuhlLibre-Regular.ttf"),
-        resource_path("assets/FrankRuhlLibre-Bold.ttf"),
+        resource_path("assets/DavidLibre-Regular.ttf"),
+        resource_path("assets/DavidLibre-Bold.ttf"),
     ]
     if sys.platform != "win32":
         return
@@ -146,6 +151,169 @@ def print_pdf_bytes(pdf_bytes: bytes, printer_name: str, paper: str) -> None:
         document.close()
 
 
+
+def _rounded_points(x1,y1,x2,y2,radius):
+    r=max(5,min(radius,(x2-x1)/2,(y2-y1)/2))
+    return [x1+r,y1,x2-r,y1,x2,y1,x2,y1+r,x2,y2-r,x2,y2,
+            x2-r,y2,x1+r,y2,x1,y2,x1,y2-r,x1,y1+r,x1,y1]
+
+
+class RoundedPanel(tk.Frame):
+    def __init__(self,master,*,fill=PANEL,outer_bg=BG,border="#C8DEDA",radius=17,**kwargs):
+        super().__init__(master,bg=outer_bg,bd=0,highlightthickness=0,**kwargs)
+        self.fill,self.outer_bg,self.border,self.radius=fill,outer_bg,border,radius
+        self.canvas=tk.Canvas(self,bg=outer_bg,bd=0,highlightthickness=0)
+        self.canvas.place(x=0,y=0,relwidth=1,relheight=1)
+        self.canvas.lower()
+        self.bind("<Configure>",self.redraw,add="+")
+    def redraw(self,_event=None):
+        self.canvas.delete("panel")
+        w,h=self.winfo_width(),self.winfo_height()
+        if w>4 and h>4:
+            self.canvas.create_polygon(_rounded_points(1,1,w-2,h-2,self.radius),smooth=True,
+                splinesteps=24,fill=self.fill,outline=self.border,tags="panel")
+
+
+class RoundedEntry(tk.Frame):
+    def __init__(self,master,variable,width=14):
+        bg=master.cget("bg")
+        super().__init__(master,bg=bg,bd=0,highlightthickness=0,width=width*10,height=38)
+        self.pack_propagate(False)
+        self.canvas=tk.Canvas(self,bg=bg,bd=0,highlightthickness=0)
+        self.canvas.place(x=0,y=0,relwidth=1,relheight=1)
+        self.focused=False
+        self.entry=tk.Entry(self,textvariable=variable,justify="right",relief="flat",bd=0,
+            bg="#FFFFFF",fg=INK,insertbackground=TEAL_DARK,font=(FONT_NAME,12),highlightthickness=0)
+        self.entry.place(x=10,y=5,relwidth=1,width=-20,relheight=1,height=-10)
+        self.bind("<Configure>",self.redraw,add="+")
+        self.entry.bind("<FocusIn>",lambda _e:self.set_focus(True),add="+")
+        self.entry.bind("<FocusOut>",lambda _e:self.set_focus(False),add="+")
+        self.redraw()
+    def set_focus(self,value):
+        self.focused=value
+        self.redraw()
+    def redraw(self,_event=None):
+        self.canvas.delete("entry")
+        w,h=self.winfo_width(),self.winfo_height()
+        if w>4 and h>4:
+            self.canvas.create_polygon(_rounded_points(1,1,w-2,h-2,12),smooth=True,
+                splinesteps=20,fill="#FFFFFF",outline=TEAL if self.focused else "#C8DEDA",
+                width=2 if self.focused else 1,tags="entry")
+
+
+class RoundedCombo(tk.Frame):
+    def __init__(self,master,*,textvariable,values,state="readonly",width=28):
+        bg=master.cget("bg")
+        super().__init__(master,bg=bg,bd=0,highlightthickness=0,height=40,width=max(180,width*8))
+        self.pack_propagate(False)
+        self.variable,self.values,self.state,self.popup=textvariable,list(values),state,None
+        self.canvas=tk.Canvas(self,bg=bg,bd=0,highlightthickness=0,cursor="hand2")
+        self.canvas.place(x=0,y=0,relwidth=1,relheight=1)
+        self.label=tk.Label(self,textvariable=self.variable,bg="#FFFFFF",fg=INK,
+            font=(FONT_NAME,11),anchor="e",cursor="hand2")
+        self.label.place(x=12,y=3,relwidth=1,width=-42,relheight=1,height=-6)
+        self.arrow=tk.Label(self,text="⌄",bg="#FFFFFF",fg=TEAL,font=(FONT_NAME,17,"bold"),cursor="hand2")
+        self.arrow.place(relx=1,x=-30,y=1,width=24,height=36)
+        for item in (self,self.canvas,self.label,self.arrow):
+            item.bind("<Button-1>",self.open_popup,add="+")
+        self.bind("<Configure>",self.redraw,add="+")
+        self.variable.trace_add("write",lambda *_:self.redraw())
+        self.redraw()
+    def configure_values(self,values):
+        self.values=list(values)
+        self.redraw()
+    def redraw(self,_event=None):
+        self.canvas.delete("combo")
+        w,h=self.winfo_width(),self.winfo_height()
+        if w>4 and h>4:
+            self.canvas.create_polygon(_rounded_points(1,1,w-2,h-2,12),smooth=True,
+                splinesteps=20,fill="#FFFFFF",outline="#C8DEDA",tags="combo")
+    def open_popup(self,_event=None):
+        if self.state=="disabled" or not self.values: return
+        if self.popup is not None and self.popup.winfo_exists(): self.popup.destroy()
+        popup=tk.Toplevel(self); self.popup=popup
+        popup.overrideredirect(True); popup.configure(bg=BG)
+        width=max(self.winfo_width(),210); height=min(260,max(44,len(self.values)*38+12))
+        popup.geometry(f"{width}x{height}+{self.winfo_rootx()}+{self.winfo_rooty()+self.winfo_height()+4}")
+        card=RoundedPanel(popup,fill="#FFFFFF",outer_bg=BG,border="#B9D8D3",radius=13)
+        card.pack(fill="both",expand=True)
+        inner=tk.Frame(card,bg="#FFFFFF"); inner.pack(fill="both",expand=True,padx=7,pady=7)
+        for value in self.values:
+            option=tk.Label(inner,text=value,bg="#FFFFFF",fg=INK,anchor="e",
+                font=(FONT_NAME,11),padx=10,pady=5,cursor="hand2")
+            option.pack(fill="x",pady=1)
+            option.bind("<Enter>",lambda e:e.widget.configure(bg=MINT))
+            option.bind("<Leave>",lambda e:e.widget.configure(bg="#FFFFFF"))
+            option.bind("<Button-1>",lambda _e,v=value:self.choose(v))
+        popup.bind("<Escape>",lambda _e:self.close_popup())
+        popup.focus_force()
+    def choose(self,value):
+        self.variable.set(value)
+        self.event_generate("<<ComboboxSelected>>")
+        self.close_popup()
+    def close_popup(self):
+        if self.popup is not None:
+            try:
+                if self.popup.winfo_exists(): self.popup.destroy()
+            except tk.TclError: pass
+        self.popup=None
+
+
+class RoundedButton(tk.Frame):
+    STYLES={"primary":(TEAL_DARK,"#FFFFFF","#1D6870"),
+            "accent":(TEAL,"#FFFFFF","#218787"),
+            "soft":(MINT,TEAL_DARK,"#CBE8E4"),
+            "light":("#FFFFFF",TEAL_DARK,"#E7F4F1")}
+    def __init__(self,master,*,text,command,variant="primary",width=None):
+        bg=master.cget("bg")
+        super().__init__(master,bg=bg,bd=0,highlightthickness=0,height=40,
+                         width=width or max(104,len(text)*11+34))
+        self.pack_propagate(False)
+        self.command=command
+        self.text=text
+        self.fill,self.foreground,self.hover=self.STYLES.get(variant,self.STYLES["primary"])
+        self.canvas=tk.Canvas(self,bg=bg,bd=0,highlightthickness=0,cursor="hand2")
+        self.canvas.pack(fill="both",expand=True)
+        self.active=False
+        for item in (self,self.canvas):
+            item.bind("<Button-1>",self.click,add="+")
+            item.bind("<Enter>",lambda _e:self.draw(True),add="+")
+            item.bind("<Leave>",lambda _e:self.draw(False),add="+")
+        self.bind("<Configure>",lambda _e:self.draw(self.active),add="+")
+        self.draw(False)
+    def draw(self,active):
+        self.active=active; self.canvas.delete("button")
+        w,h=max(self.winfo_width(),20),max(self.winfo_height(),20)
+        fill=self.hover if active else self.fill
+        self.canvas.create_polygon(_rounded_points(1,1,w-2,h-2,13),smooth=True,
+            splinesteps=20,fill=fill,outline=fill,tags="button")
+        self.canvas.create_text(w/2,h/2,text=self.text,fill=self.foreground,
+            font=(FONT_NAME,11,"bold"),tags="button")
+    def click(self,_event=None):
+        if callable(self.command): self.command()
+
+
+def show_app_dialog(parent,title,message,kind="error"):
+    accent={"error":RED,"warning":TEAL,"success":GREEN,"info":TEAL_DARK}.get(kind,TEAL_DARK)
+    dialog=tk.Toplevel(parent); dialog.title(title); dialog.configure(bg=BG)
+    dialog.transient(parent); dialog.resizable(False,False)
+    width,height=450,230
+    x=parent.winfo_rootx()+max(20,(parent.winfo_width()-width)//2)
+    y=parent.winfo_rooty()+max(20,(parent.winfo_height()-height)//2)
+    dialog.geometry(f"{width}x{height}+{x}+{y}")
+    card=RoundedPanel(dialog,fill="#FFFFFF",outer_bg=BG,border="#C8DEDA",radius=18)
+    card.pack(fill="both",expand=True,padx=8,pady=8)
+    tk.Label(card,text=title,bg="#FFFFFF",fg=accent,font=(FONT_NAME,16,"bold"),
+        anchor="e").pack(fill="x",padx=22,pady=(18,8))
+    tk.Label(card,text=message,bg="#FFFFFF",fg=INK,font=(FONT_NAME,12),anchor="ne",
+        justify="right",wraplength=390).pack(fill="both",expand=True,padx=22,pady=8)
+    actions=tk.Frame(card,bg="#FFFFFF"); actions.pack(fill="x",padx=20,pady=(6,16))
+    RoundedButton(actions,text="אישור",command=dialog.destroy,variant="accent",width=92).pack(side="left")
+    dialog.bind("<Escape>",lambda _e:dialog.destroy())
+    dialog.protocol("WM_DELETE_WINDOW",dialog.destroy)
+    dialog.grab_set(); dialog.focus_force(); parent.wait_window(dialog)
+
+
 class ExamApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
@@ -153,7 +321,7 @@ class ExamApp(tk.Tk):
         self.geometry("1100x820")
         self.minsize(880, 680)
         self.configure(bg=BG)
-        self.option_add("*Font", ("Frank Ruhl Libre", 11))
+        self.option_add("*Font", (FONT_NAME, 11))
         register_private_font()
 
         self.questions = []
@@ -196,15 +364,7 @@ class ExamApp(tk.Tk):
             style.theme_use("clam")
         except tk.TclError:
             pass
-        style.configure("TCombobox", padding=7, fieldbackground="#fffdf8", background="#fffdf8")
-        style.configure("TEntry", padding=7, fieldbackground="#fffdf8")
-        style.configure("TButton", padding=(12, 8), font=("Frank Ruhl Libre", 11, "bold"))
-        style.configure("Gold.TButton", background=GOLD, foreground=NAVY, borderwidth=0)
-        style.map("Gold.TButton", background=[("active", "#c6ac77")])
-        style.configure("Navy.TButton", background=NAVY, foreground="#ffffff", borderwidth=0)
-        style.map("Navy.TButton", background=[("active", NAVY_LIGHT)])
-        style.configure("Light.TButton", background="#eee8da", foreground=NAVY, borderwidth=1)
-        style.configure("TCheckbutton", background=PANEL)
+        style.configure("TScrollbar", background=MINT, troughcolor=BG, bordercolor=BG, arrowcolor=TEAL_DARK, relief="flat")
 
     def _label(self, parent, text: str, *, size: int = 11, color: str = INK, bold: bool = False) -> tk.Label:
         return tk.Label(
@@ -212,29 +372,16 @@ class ExamApp(tk.Tk):
             text=text,
             bg=parent.cget("bg"),
             fg=color,
-            font=("Frank Ruhl Libre", size, "bold" if bold else "normal"),
+            font=(FONT_NAME, size, "bold" if bold else "normal"),
             anchor="e",
             justify="right",
         )
 
     def _panel(self, parent, **kwargs) -> tk.Frame:
-        return tk.Frame(parent, bg=PANEL, highlightbackground="#d4c7a8", highlightthickness=1, **kwargs)
+        return RoundedPanel(parent, fill=PANEL, outer_bg=parent.cget("bg"), **kwargs)
 
-    def _entry(self, parent, variable: tk.StringVar, width: int = 14) -> tk.Entry:
-        return tk.Entry(
-            parent,
-            textvariable=variable,
-            width=width,
-            justify="right",
-            relief="flat",
-            bg="#fffdf8",
-            fg=INK,
-            insertbackground=NAVY,
-            font=("Frank Ruhl Libre", 12),
-            highlightthickness=1,
-            highlightbackground="#c9c0ae",
-            highlightcolor=GOLD,
-        )
+    def _entry(self, parent, variable: tk.StringVar, width: int = 14):
+        return RoundedEntry(parent, variable, width)
 
     def _show_editor(self) -> None:
         if hasattr(self, "main_frame"):
@@ -248,13 +395,13 @@ class ExamApp(tk.Tk):
         seal = tk.Canvas(header, width=76, height=76, bg=NAVY, highlightthickness=0)
         seal.pack(side="right", padx=(30, 22), pady=17)
         seal.create_oval(5, 5, 71, 71, outline=GOLD, width=2)
-        seal.create_oval(10, 10, 66, 66, outline="#8f784d", width=1)
-        seal.create_text(38, 39, text="מ", fill="#f0dfb8", font=("Frank Ruhl Libre", 31, "bold"))
+        seal.create_oval(10, 10, 66, 66, outline="#70C5BE", width=1)
+        seal.create_text(38, 39, text="מ", fill="#DDF2EF", font=(FONT_NAME, 31, "bold"))
         title_box = tk.Frame(header, bg=NAVY)
         title_box.pack(side="right", fill="y", pady=17)
-        tk.Label(title_box, text="בס״ד", bg=NAVY, fg=GOLD_PALE, font=("Frank Ruhl Libre", 10), anchor="e").pack(anchor="e")
-        tk.Label(title_box, text=APP_NAME, bg=NAVY, fg="#fffaf0", font=("Frank Ruhl Libre", 25, "bold"), anchor="e").pack(anchor="e")
-        tk.Label(title_box, text="יצירת מבחנים להדפסה מתוך מאגר שאלות Excel", bg=NAVY, fg="#d2c7b0", font=("Frank Ruhl Libre", 11), anchor="e").pack(anchor="e")
+        tk.Label(title_box, text="בס״ד", bg=NAVY, fg=GOLD_PALE, font=(FONT_NAME, 10), anchor="e").pack(anchor="e")
+        tk.Label(title_box, text=APP_NAME, bg=NAVY, fg="#F3F8F7", font=(FONT_NAME, 25, "bold"), anchor="e").pack(anchor="e")
+        tk.Label(title_box, text="יצירת מבחנים להדפסה מתוך מאגר שאלות Excel", bg=NAVY, fg="#B8DAD5", font=(FONT_NAME, 11), anchor="e").pack(anchor="e")
 
         content = tk.Frame(self.main_frame, bg=BG)
         content.pack(fill="both", expand=True, padx=28, pady=22)
@@ -265,13 +412,13 @@ class ExamApp(tk.Tk):
         file_inner.pack(fill="x", padx=18, pady=15)
         file_actions = tk.Frame(file_inner, bg=PANEL)
         file_actions.pack(side="right")
-        ttk.Button(file_actions, text="בחר קובץ Excel", style="Gold.TButton", command=self._choose_excel).pack(side="right")
+        RoundedButton(file_actions, text="בחר קובץ Excel", command=self._choose_excel, variant="accent").pack(side="right")
         self._label(file_inner, "מאגר השאלות", size=13, color=NAVY, bold=True).pack(side="right", padx=(0, 18))
-        tk.Label(file_panel, textvariable=self.file_label_var, bg=PANEL, fg=MUTED, font=("Frank Ruhl Libre", 10), anchor="e", justify="right", wraplength=760).pack(fill="x", padx=20, pady=(0, 12))
+        tk.Label(file_panel, textvariable=self.file_label_var, bg=PANEL, fg=MUTED, font=(FONT_NAME, 10), anchor="e", justify="right", wraplength=760).pack(fill="x", padx=20, pady=(0, 12))
 
         form_panel = self._panel(content)
         form_panel.pack(fill="both", expand=True)
-        tk.Label(form_panel, text="הגדרות המבחן", bg=PANEL, fg=NAVY, font=("Frank Ruhl Libre", 16, "bold"), anchor="e").pack(fill="x", padx=20, pady=(16, 10))
+        tk.Label(form_panel, text="הגדרות המבחן", bg=PANEL, fg=NAVY, font=(FONT_NAME, 16, "bold"), anchor="e").pack(fill="x", padx=20, pady=(16, 10))
 
         form = tk.Frame(form_panel, bg=PANEL)
         form.pack(fill="both", expand=True, padx=20, pady=(0, 10))
@@ -284,15 +431,16 @@ class ExamApp(tk.Tk):
 
         self._field_pair(form, "טווח א׳ — מדף עד דף", self.range1_from_var, self.range1_to_var, 1, 1)
         self._field_pair(form, "טווח ב׳ — אופציונלי", self.range2_from_var, self.range2_to_var, 1, 0)
-        self.qpp_frame = self._field_entry(form, "כמות שאלות רש״י לכל דף", self.qpp_var, 2, 1)
+        # Fixed internal default for Rashi; no quantity selector is displayed.
+        self.qpp_frame = None
         self.total_frame = self._field_entry(form, "כמות שאלות כוללת במבחן גפ״ת", self.total_var, 2, 0)
         self.gapat_frame = self._field_entry(form, "מתוכן — כמות שאלות גפ״ת", self.gapat_var, 3, 0)
         self._field_combo(form, "גודל דף להדפסה", self.paper_var, [("A4", "a4"), ("A5 — חוברת", "a5")], 3, 1, values_are_pairs=True)
 
         footer = tk.Frame(form_panel, bg=PANEL)
         footer.pack(fill="x", padx=20, pady=(4, 18))
-        ttk.Button(footer, text="צור מבחן", style="Navy.TButton", command=self._generate).pack(side="right")
-        tk.Label(footer, textvariable=self.status_var, bg=PANEL, fg=MUTED, font=("Frank Ruhl Libre", 10), anchor="e", justify="right").pack(side="right", padx=16, fill="x", expand=True)
+        RoundedButton(footer, text="צור מבחן", command=self._generate, variant="primary").pack(side="right")
+        tk.Label(footer, textvariable=self.status_var, bg=PANEL, fg=MUTED, font=(FONT_NAME, 10), anchor="e", justify="right").pack(side="right", padx=16, fill="x", expand=True)
         self._mode_changed()
 
     def _field_combo(self, parent, label: str, variable: tk.StringVar, choices: list, row: int, column: int, *, values_are_pairs: bool = False, state: str = "readonly"):
@@ -303,20 +451,17 @@ class ExamApp(tk.Tk):
             label_to_value = {item[0]: item[1] for item in choices}
             value_to_label = {item[1]: item[0] for item in choices}
             display_var = tk.StringVar(value=value_to_label.get(variable.get(), choices[0][0] if choices else ""))
-            combo = ttk.Combobox(frame, textvariable=display_var, values=list(label_to_value), state=state, justify="right", font=("Frank Ruhl Libre", 11))
-
             def apply_selection(_event=None, model=variable, shown=display_var, mapping=label_to_value):
                 model.set(mapping.get(shown.get(), model.get()))
-
             def sync_label(*_args, model=variable, shown=display_var, mapping=value_to_label):
                 value = model.get()
                 if value in mapping and shown.get() != mapping[value]:
                     shown.set(mapping[value])
-
-            combo.bind("<<ComboboxSelected>>", apply_selection)
+            combo = RoundedCombo(frame, textvariable=display_var, values=list(label_to_value), state=state)
+            combo.bind("<<ComboboxSelected>>", apply_selection, add="+")
             variable.trace_add("write", sync_label)
         else:
-            combo = ttk.Combobox(frame, textvariable=variable, values=choices, state=state, justify="right", font=("Frank Ruhl Libre", 11))
+            combo = RoundedCombo(frame, textvariable=variable, values=choices, state=state)
         combo.pack(fill="x")
         return combo
 
@@ -358,7 +503,7 @@ class ExamApp(tk.Tk):
         except ExcelLoadError as exc:
             self.status_var.set("טעינת קובץ Excel נכשלה.")
             if show_errors:
-                messagebox.showerror("שגיאה בטעינת Excel", str(exc), parent=self)
+                show_app_dialog(self, "שגיאה בטעינת Excel", str(exc), "error")
             return
         self.questions = questions
         self.categories = categories
@@ -377,8 +522,8 @@ class ExamApp(tk.Tk):
                 yield from walk(child)
 
         for widget in walk(self.main_frame):
-            if isinstance(widget, ttk.Combobox) and widget.cget("textvariable") == str(self.category_var):
-                widget.configure(values=self.categories)
+            if isinstance(widget, RoundedCombo) and widget.variable is self.category_var:
+                widget.configure_values(self.categories)
 
     def _mode_changed(self, _event=None) -> None:
         mode = self.mode_var.get()
@@ -386,11 +531,10 @@ class ExamApp(tk.Tk):
         is_gapat = mode == "gapat"
         for widget in (self.total_frame, self.gapat_frame):
             widget.grid() if is_gapat else widget.grid_remove()
-        self.qpp_frame.grid() if not is_gapat else self.qpp_frame.grid_remove()
 
     def _generate(self) -> None:
         if not self.questions or not self.excel_path:
-            messagebox.showwarning("בחירת מאגר שאלות", "יש לבחור קובץ Excel תקין לפני יצירת מבחן.", parent=self)
+            show_app_dialog(self, "בחירת מאגר שאלות", "יש לבחור קובץ Excel תקין לפני יצירת מבחן.", "warning")
             return
         try:
             mode = self.mode_var.get()
@@ -410,7 +554,7 @@ class ExamApp(tk.Tk):
             )
             pdf_bytes = build_exam_pdf(result)
         except (ExamInputError, ValueError, RuntimeError) as exc:
-            messagebox.showerror("לא ניתן ליצור מבחן", str(exc), parent=self)
+            show_app_dialog(self, "לא ניתן ליצור מבחן", str(exc), "error")
             self.status_var.set("יצירת המבחן לא הושלמה.")
             return
         self.current_result = result
@@ -428,20 +572,20 @@ class ExamApp(tk.Tk):
         toolbar.pack_propagate(False)
         actions = tk.Frame(toolbar, bg=NAVY)
         actions.pack(side="right", padx=18, pady=18)
-        ttk.Button(actions, text="חזרה לעריכה", style="Light.TButton", command=self._show_editor).pack(side="right", padx=4)
-        ttk.Button(actions, text="הגרל מחדש", style="Light.TButton", command=self._generate).pack(side="right", padx=4)
-        ttk.Button(actions, text="שמור PDF", style="Gold.TButton", command=self._save_pdf).pack(side="right", padx=4)
-        ttk.Button(actions, text="הדפס", style="Navy.TButton", command=self._print).pack(side="right", padx=4)
+        RoundedButton(actions, text="חזרה לעריכה", command=self._show_editor, variant="soft").pack(side="right", padx=4)
+        RoundedButton(actions, text="הגרל מחדש", command=self._generate, variant="soft").pack(side="right", padx=4)
+        RoundedButton(actions, text="שמור PDF", command=self._save_pdf, variant="accent").pack(side="right", padx=4)
+        RoundedButton(actions, text="הדפס", command=self._print, variant="primary").pack(side="right", padx=4)
         heading = tk.Frame(toolbar, bg=NAVY)
         heading.pack(side="right", padx=15, pady=17)
-        tk.Label(heading, text="תצוגה מקדימה", bg=NAVY, fg="#fffaf0", font=("Frank Ruhl Libre", 18, "bold"), anchor="e").pack(anchor="e")
-        tk.Label(heading, text=(self.current_result.title if self.current_result else ""), bg=NAVY, fg=GOLD_PALE, font=("Frank Ruhl Libre", 10), anchor="e").pack(anchor="e")
+        tk.Label(heading, text="תצוגה מקדימה", bg=NAVY, fg="#F3F8F7", font=(FONT_NAME, 18, "bold"), anchor="e").pack(anchor="e")
+        tk.Label(heading, text=(self.current_result.title if self.current_result else ""), bg=NAVY, fg=GOLD_PALE, font=(FONT_NAME, 10), anchor="e").pack(anchor="e")
 
-        printer_bar = tk.Frame(self.main_frame, bg="#f4efe4", height=46)
+        printer_bar = tk.Frame(self.main_frame, bg="#EAF5F2", height=46)
         printer_bar.pack(fill="x")
         printer_bar.pack_propagate(False)
-        tk.Label(printer_bar, text="מדפסת:", bg="#f4efe4", fg=NAVY, font=("Frank Ruhl Libre", 10, "bold")).pack(side="right", padx=(18, 6), pady=9)
-        printer_combo = ttk.Combobox(printer_bar, textvariable=self.printer_var, values=self.printers, state="readonly", width=42, justify="right")
+        tk.Label(printer_bar, text="מדפסת:", bg="#EAF5F2", fg=NAVY, font=(FONT_NAME, 10, "bold")).pack(side="right", padx=(18, 6), pady=9)
+        printer_combo = RoundedCombo(printer_bar, textvariable=self.printer_var, values=self.printers, state="readonly", width=42)
         printer_combo.pack(side="right", pady=8)
 
         outer = tk.Frame(self.main_frame, bg=BG)
@@ -450,12 +594,12 @@ class ExamApp(tk.Tk):
         canvas_frame.pack(fill="both", expand=True)
         scrollbar = ttk.Scrollbar(canvas_frame, orient="vertical")
         scrollbar.pack(side="right", fill="y")
-        self.preview_canvas = tk.Canvas(canvas_frame, bg="#d9d4c9", highlightthickness=0, yscrollcommand=scrollbar.set)
+        self.preview_canvas = tk.Canvas(canvas_frame, bg="#E6F1EF", highlightthickness=0, yscrollcommand=scrollbar.set)
         self.preview_canvas.pack(side="left", fill="both", expand=True)
         scrollbar.configure(command=self.preview_canvas.yview)
         self.preview_canvas.bind("<MouseWheel>", lambda event: self.preview_canvas.yview_scroll(int(-1 * (event.delta / 120)), "units"))
         self.preview_canvas.bind("<Configure>", self._center_preview)
-        self.preview_inner = tk.Frame(self.preview_canvas, bg="#d9d4c9")
+        self.preview_inner = tk.Frame(self.preview_canvas, bg="#E6F1EF")
         self.preview_window = self.preview_canvas.create_window((0, 0), window=self.preview_inner, anchor="n")
         self.preview_inner.bind("<Configure>", lambda _e: self.preview_canvas.configure(scrollregion=self.preview_canvas.bbox("all")))
         self.preview_photos = []
@@ -470,23 +614,28 @@ class ExamApp(tk.Tk):
             from PIL import ImageTk
 
             document = pdfium.PdfDocument(self.pdf_bytes)
-            for page_number, page in enumerate(document, start=1):
+            for page in document:
                 bitmap = page.render(scale=0.88)
                 image = bitmap.to_pil().convert("RGB")
                 photo = ImageTk.PhotoImage(image)
                 self.preview_photos.append(photo)
-                wrap = tk.Frame(self.preview_inner, bg="#ffffff", highlightbackground="#b9ae98", highlightthickness=1)
+                wrap = tk.Frame(self.preview_inner, bg="#ffffff", highlightbackground="#C8DEDA", highlightthickness=1)
                 wrap.pack(pady=(0, 22))
                 tk.Label(wrap, image=photo, bg="#ffffff", borderwidth=0).pack()
-                tk.Label(wrap, text=f"עמוד {page_number}", bg="#ffffff", fg=MUTED, font=("Frank Ruhl Libre", 9)).pack(fill="x", pady=(2, 5))
             document.close()
         except Exception as exc:
-            messagebox.showerror("תצוגה מקדימה", f"לא ניתן להציג את ה־PDF.\n{exc}", parent=self)
+            show_app_dialog(self, "תצוגה מקדימה", f"לא ניתן להציג את ה־PDF.\n{exc}", "error")
+
+    @staticmethod
+    def _suggested_pdf_name(result: ExamResult) -> str:
+        name = result.title + ((" – " + result.subtitle) if result.subtitle else "")
+        name = re.sub(r'[\\/:*?"<>|]', "-", name).strip(" .-")
+        return (name or "מבחן") + ".pdf"
 
     def _save_pdf(self) -> None:
         if not self.pdf_bytes or not self.current_result:
             return
-        suggested = "מבחן.pdf"
+        suggested = self._suggested_pdf_name(self.current_result)
         path = filedialog.asksaveasfilename(
             parent=self,
             title="שמירת מבחן כ־PDF",
@@ -498,21 +647,21 @@ class ExamApp(tk.Tk):
             return
         try:
             Path(path).write_bytes(self.pdf_bytes)
-            messagebox.showinfo("נשמר בהצלחה", f"קובץ ה־PDF נשמר בהצלחה:\n{path}", parent=self)
+            show_app_dialog(self, "נשמר בהצלחה", f"קובץ ה־PDF נשמר בהצלחה:\n{path}", "success")
         except OSError as exc:
-            messagebox.showerror("שגיאה בשמירה", f"לא ניתן לשמור את הקובץ.\n{exc}", parent=self)
+            show_app_dialog(self, "שגיאה בשמירה", f"לא ניתן לשמור את הקובץ.\n{exc}", "error")
 
     def _print(self) -> None:
         if not self.pdf_bytes or not self.current_result:
             return
         if not self.printers:
-            messagebox.showwarning("אין מדפסת", "לא נמצאה מדפסת מותקנת במחשב. ניתן לשמור את המבחן כ־PDF.", parent=self)
+            show_app_dialog(self, "אין מדפסת", "לא נמצאה מדפסת מותקנת במחשב. ניתן לשמור את המבחן כ־PDF.", "warning")
             return
         try:
             print_pdf_bytes(self.pdf_bytes, self.printer_var.get(), self.current_result.paper)
-            messagebox.showinfo("ההדפסה נשלחה", "המבחן נשלח למדפסת שנבחרה.", parent=self)
+            show_app_dialog(self, "ההדפסה נשלחה", "המבחן נשלח למדפסת שנבחרה.", "success")
         except Exception as exc:
-            messagebox.showerror("שגיאה בהדפסה", f"לא ניתן להדפיס את המבחן.\n{exc}\n\nאפשר לשמור את המבחן כ־PDF ולנסות שוב.", parent=self)
+            show_app_dialog(self, "שגיאה בהדפסה", f"לא ניתן להדפיס את המבחן.\n{exc}\n\nאפשר לשמור את המבחן כ־PDF ולנסות שוב.", "error")
 
 
 if __name__ == "__main__":

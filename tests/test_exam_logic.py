@@ -51,6 +51,7 @@ class ExamGenerationTests(unittest.TestCase):
             gapat_questions=2, rng=random.Random(9),
         )
         self.assertEqual(len(result.questions), 5)
+        self.assertEqual(result.title, "מבחן בבא מציעא")
         self.assertEqual(sum(item.question_type == "gapat" for item in result.questions), 2)
         self.assertEqual(sum(item.question_type == "rashi" for item in result.questions), 3)
 

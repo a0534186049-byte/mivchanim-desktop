@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 import html
 import os
+import re
 import sys
 
 try:
@@ -31,9 +32,15 @@ from exam_logic import ExamResult, Question, format_hebrew_gematria, number_to_g
 class _QuestionBlock:
     question: Question
     index: int
-    paragraphs: list[Paragraph]
+    question_label: str
+    question_para: Paragraph
+    answers: list[tuple[str, Paragraph]]
+    question_height: float
     height: float
-    gap: float
+    question_gap: float
+    answer_gap: float
+    font_size: float
+    answer_size: float
 
 
 @dataclass(slots=True)
@@ -49,8 +56,8 @@ def _asset_path(name: str) -> Path:
 
 
 def _register_fonts() -> tuple[str, str]:
-    regular = _asset_path("FrankRuhlLibre-Regular.ttf")
-    bold = _asset_path("FrankRuhlLibre-Bold.ttf")
+    regular = _asset_path("DavidLibre-Regular.ttf")
+    bold = _asset_path("DavidLibre-Bold.ttf")
     if not regular.is_file():
         candidates = [
             Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / "times.ttf",
@@ -111,30 +118,58 @@ def _paragraph(text: str, *, font: str, size: float, leading: float, bold: bool 
     return Paragraph(_visual(safe), style)
 
 
-def _make_block(question: Question, index: int, column_width: float, font: str, bold_font: str, size: float, compact: bool) -> _QuestionBlock:
-    label = number_to_gematria(index + 1) + "."
-    page_label = f" ({format_hebrew_gematria(question.page_text)})" if question.page_text else ""
-    type_label = " [תוס׳]" if question.question_type == "gapat" else ""
-    question_line = f"{label} {question.question.rstrip(' .')}.{type_label}{page_label}"
-    q_para = _paragraph(question_line, font=bold_font, size=size, leading=size * (1.18 if compact else 1.32), bold=True)
-    _, q_height = q_para.wrap(column_width, 10000)
+def _ensure_period(text: str) -> str:
+    value = (text or "").strip()
+    if not value:
+        return ""
+    value = re.sub(r"[.!?…,:;]+$", "", value).rstrip()
+    return value + "."
 
-    answer_paragraphs: list[Paragraph] = []
+
+def _superscript_digits(text: str) -> str:
+    return (text or "").translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹"))
+
+
+def _question_marker(number: int) -> str:
+    value = number_to_gematria(number).replace("'", "׳").replace('"', "״")
+    return value + "."
+
+
+def _make_block(question: Question, index: int, column_width: float, font: str, bold_font: str, size: float, compact: bool) -> _QuestionBlock:
+    label_width = max(15.0, size * 1.8)
+    body_width = column_width - label_width
     answer_size = size * 0.96
+    parts = [question.question.strip()]
+    if question.question_type == "gapat":
+        parts.append("[תוס׳]")
+    if question.page_text:
+        parts.append(f"({format_hebrew_gematria(question.page_text)})")
+    parts[0] = _superscript_digits(re.sub(r"[.!?…,:;]+$", "", parts[0]).rstrip())
+    question_text = _ensure_period(" ".join(part for part in parts if part))
+    q_para = _paragraph(question_text, font=bold_font, size=size,
+        leading=size * (1.24 if compact else 1.38), bold=True)
+    _, body_height = q_para.wrap(body_width, 10000)
+    question_height = max(body_height, size * 1.30)
+
+    answers: list[tuple[str, Paragraph]] = []
     for number, answer in enumerate(question.answers, start=1):
         if not answer.strip():
             continue
-        answer_text = f"{number}. {answer}"
-        para = _paragraph(answer_text, font=font, size=answer_size, leading=answer_size * (1.18 if compact else 1.30))
-        _, height = para.wrap(column_width, 10000)
-        answer_paragraphs.append(para)
+        answer_text = _superscript_digits(_ensure_period(answer))
+        para = _paragraph(answer_text, font=font, size=answer_size,
+            leading=answer_size * (1.24 if compact else 1.36))
+        para.wrap(body_width, 10000)
+        answers.append((str(number), para))
 
-    gap = size * (0.45 if compact else 0.95)
-    answer_gap = size * (0.05 if compact else 0.18)
-    total_height = q_height + gap
-    if answer_paragraphs:
-        total_height += sum(p.height for p in answer_paragraphs) + answer_gap * (len(answer_paragraphs) - 1)
-    return _QuestionBlock(question, index, [q_para, *answer_paragraphs], total_height, gap)
+    question_gap = size * (0.55 if compact else 0.95)
+    answer_gap = max(1.2, answer_size * (0.12 if compact else 0.22))
+    label_height = answer_size * 1.25
+    total_height = question_height + question_gap
+    if answers:
+        total_height += sum(max(para.height, label_height) for _, para in answers)
+        total_height += answer_gap * (len(answers)-1)
+    return _QuestionBlock(question,index,_question_marker(index+1),q_para,answers,
+        question_height,total_height,question_gap,answer_gap,size,answer_size)
 
 
 def _fit_one_page(blocks: list[_QuestionBlock], column_height: float) -> bool:
@@ -181,7 +216,7 @@ def _paginate(blocks: list[_QuestionBlock], first_height: float, later_height: f
 
 def _draw_header(pdf: canvas.Canvas, result: ExamResult, page_width: float, page_height: float, font: str, bold_font: str, margin_x: float) -> float:
     top = page_height - 30
-    pdf.setFillColor(colors.HexColor("#17283f"))
+    pdf.setFillColor(colors.HexColor("#164E56"))
     pdf.setFont(bold_font, 10)
     pdf.drawRightString(page_width - margin_x, top, _visual("בס״ד"))
 
@@ -193,7 +228,7 @@ def _draw_header(pdf: canvas.Canvas, result: ExamResult, page_width: float, page
     pdf.drawString(margin_x, meta_y, _visual("ציון: ______"))
 
     title_y = meta_y - 33
-    pdf.setFillColor(colors.HexColor("#17283f"))
+    pdf.setFillColor(colors.HexColor("#164E56"))
     pdf.setFont(bold_font, 19 if page_height > 700 else 15)
     pdf.drawCentredString(page_width / 2, title_y, _visual(result.title))
 
@@ -207,28 +242,28 @@ def _draw_header(pdf: canvas.Canvas, result: ExamResult, page_width: float, page
 
 def _draw_blocks(pdf: canvas.Canvas, page_columns: list[list[_PlacedBlock]], *, page_width: float, page_height: float, margin_x: float, margin_bottom: float, first_page: bool, content_top: float, gap: float) -> None:
     gutter = 18
-    usable_width = page_width - 2 * margin_x - gutter
-    column_width = usable_width / 2
-    # RTL page flow: the first column is the right-hand column.
+    column_width = (page_width - 2 * margin_x - gutter) / 2
     x_positions = [page_width - margin_x - column_width, margin_x]
-    available_height = content_top - margin_bottom
-
     for col_index, placed_blocks in enumerate(page_columns):
         cursor = content_top
+        column_x = x_positions[col_index]
+        right_edge = column_x + column_width
         for placed in placed_blocks:
             block = placed.block
-            y = cursor
-            paragraphs = block.paragraphs
-            q_para = paragraphs[0]
-            q_height = q_para.height
-            q_para.drawOn(pdf, x_positions[col_index], y - q_height)
-            y -= q_height + block.gap
-            for answer_index, para in enumerate(paragraphs[1:]):
-                para.drawOn(pdf, x_positions[col_index], y - para.height)
-                y -= para.height
-                if answer_index < len(paragraphs[1:]) - 1:
-                    y -= max(1.0, para.style.leading * 0.05)
-            cursor -= block.height
+            pdf.setFillColor(colors.HexColor("#164E56"))
+            pdf.setFont("MivchanimHebrewBold", block.font_size)
+            pdf.drawRightString(right_edge-1,cursor-block.font_size*0.98,_visual(block.question_label))
+            block.question_para.drawOn(pdf,column_x,cursor-block.question_para.height)
+            cursor -= block.question_height + block.question_gap
+            for answer_index,(number,paragraph) in enumerate(block.answers):
+                line_height=max(paragraph.height,block.answer_size*1.25)
+                pdf.setFillColor(colors.HexColor("#263C3C"))
+                pdf.setFont("MivchanimHebrew",block.answer_size)
+                pdf.drawRightString(right_edge-1,cursor-block.answer_size*0.93,_visual(number+"."))
+                paragraph.drawOn(pdf,column_x,cursor-paragraph.height)
+                cursor -= line_height
+                if answer_index < len(block.answers)-1:
+                    cursor -= block.answer_gap
             cursor -= gap
 
 

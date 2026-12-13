@@ -217,7 +217,7 @@ def generate_exam(
             selected.extend(pool[:questions_per_page])
         if not selected:
             raise ExamInputError("לא נמצאו שאלות רש״י בטווח שנבחר.")
-        title = f"מבחן על {category} (רש״י)"
+        title = f"מבחן {category}"
     else:
         rashi_pool = [q for q in filtered if q.question_type == "rashi"]
         gapat_pool = [q for q in filtered if q.question_type == "gapat"]
@@ -232,7 +232,7 @@ def generate_exam(
         rng.shuffle(gapat_pool)
         selected.extend(rashi_pool[:wanted_rashi])
         selected.extend(gapat_pool[:gapat_questions])
-        title = f"מבחן על {category} (גפ״ת)"
+        title = f"מבחן {category}"
 
     # Preserve the prototype's page ordering and original Excel row order within a page.
     selected.sort(key=lambda q: (q.page_number, q.source_row))
