@@ -165,7 +165,7 @@ class RoundedPanel(tk.Frame):
         self.fill,self.outer_bg,self.border,self.radius=fill,outer_bg,border,radius
         self.canvas=tk.Canvas(self,bg=outer_bg,bd=0,highlightthickness=0)
         self.canvas.place(x=0,y=0,relwidth=1,relheight=1)
-        self.canvas.lower()
+        self.canvas.tk.call("lower", self.canvas._w)
         self.bind("<Configure>",self.redraw,add="+")
     def redraw(self,_event=None):
         self.canvas.delete("panel")
