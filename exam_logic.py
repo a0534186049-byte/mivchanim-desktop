@@ -234,8 +234,19 @@ def generate_exam(
         selected.extend(gapat_pool[:gapat_questions])
         title = f"מבחן {category}"
 
-    # Preserve the prototype's page ordering and original Excel row order within a page.
-    selected.sort(key=lambda q: (q.page_number, q.source_row))
+    # Keep daf order stable, but reshuffle selected questions inside each daf
+    # every time a test is generated. Selection above is also random, so alternate
+    # questions from the same daf can replace one another on a new generation.
+    by_page: dict[int, list[Question]] = defaultdict(list)
+    for item in selected:
+        by_page[item.page_number].append(item)
+
+    selected_in_page_order: list[Question] = []
+    for page_number in sorted(by_page):
+        page_questions = by_page[page_number]
+        rng.shuffle(page_questions)
+        selected_in_page_order.extend(page_questions)
+    selected = selected_in_page_order
 
     ranges: list[str] = []
     if range1_from.strip() or range1_to.strip():
