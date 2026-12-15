@@ -99,60 +99,23 @@ def _visual(text: str) -> str:
 class RTLTextFlowable(Flowable):
     """Right-aligned Hebrew text that wraps in logical order and draws line-by-line.
 
-    Digit sequences are stored as invisible directional markers while the line is
-    reordered, then drawn as ordinary digits in a smaller, raised font. This avoids
-    relying on Unicode superscript glyphs that may be missing from Hebrew fonts.
+    Text from Excel is kept as ordinary text. Inline digits are not parsed,
+    raised, or resized; the bidi conversion is used only for correct RTL display.
     """
-
-    _MARKER_START = 0xE000
 
     def __init__(self, text: str, *, font: str, size: float, leading: float):
         super().__init__()
         self.font = font
         self.font_size = float(size)
         self.leading = float(leading)
-        self.inline_numbers: dict[str, str] = {}
-        self._next_marker = self._MARKER_START
-
-        def mark_number(match: re.Match[str]) -> str:
-            if self._next_marker > 0xF8FF:
-                raise ValueError("Too many inline number markers in one text block.")
-            marker = chr(self._next_marker)
-            self._next_marker += 1
-            self.inline_numbers[marker] = match.group(0)
-            return marker
-
-        self.logical_text = re.sub(r"\d+", mark_number, (text or "").strip())
+        self.logical_text = (text or "").strip()
         self.lines: list[str] = []
         self.height = 0.0
         self.width = 0.0
 
-    def _visual_runs(self, visual_line: str) -> list[tuple[str, bool]]:
-        runs: list[tuple[str, bool]] = []
-        buffer: list[str] = []
-        for char in visual_line:
-            digits = self.inline_numbers.get(char)
-            if digits is None:
-                buffer.append(char)
-                continue
-            if buffer:
-                runs.append(("".join(buffer), False))
-                buffer.clear()
-            runs.append((digits, True))
-        if buffer:
-            runs.append(("".join(buffer), False))
-        return runs
-
-    def _runs_width(self, runs: list[tuple[str, bool]]) -> float:
-        total = 0.0
-        for text, superscript in runs:
-            run_size = max(5.5, self.font_size * 0.72) if superscript else self.font_size
-            total += pdfmetrics.stringWidth(text, self.font, run_size)
-        return total
-
     def _line_width(self, logical_line: str) -> float:
         visual_line = _visual(logical_line)
-        return self._runs_width(self._visual_runs(visual_line))
+        return pdfmetrics.stringWidth(visual_line, self.font, self.font_size)
 
     def wrap(self, availWidth: float, availHeight: float) -> tuple[float, float]:
         self.width = availWidth
@@ -182,25 +145,16 @@ class RTLTextFlowable(Flowable):
         try:
             for line_index, logical_line in enumerate(self.lines):
                 visual_line = _visual(logical_line)
-                runs = self._visual_runs(visual_line)
-                cursor_x = self.width - self._runs_width(runs)
+                cursor_x = self.width - pdfmetrics.stringWidth(
+                    visual_line, self.font, self.font_size
+                )
                 baseline = (
                     self.height
                     - (line_index + 1) * self.leading
                     + max(1.0, (self.leading - self.font_size) * 0.5)
                 )
-
-                for text, superscript in runs:
-                    if superscript:
-                        run_size = max(5.5, self.font_size * 0.72)
-                        rise = self.font_size * 0.34
-                        self.canv.setFont(self.font, run_size)
-                        self.canv.drawString(cursor_x, baseline + rise, text)
-                    else:
-                        run_size = self.font_size
-                        self.canv.setFont(self.font, run_size)
-                        self.canv.drawString(cursor_x, baseline, text)
-                    cursor_x += pdfmetrics.stringWidth(text, self.font, run_size)
+                self.canv.setFont(self.font, self.font_size)
+                self.canv.drawString(cursor_x, baseline, visual_line)
         finally:
             self.canv.restoreState()
 
@@ -226,14 +180,13 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
     label_width = max(15.0, size * 1.8)
     body_width = column_width - label_width
     answer_size = size * 0.96
-    parts = [question.question.strip()]
+    parts = [question.question]
     if question.question_type == "gapat":
         parts.append("[תוס׳]")
     if question.page_text:
         parts.append(f"({format_hebrew_gematria(question.page_text)})")
-    # Preserve digits as ordinary content; RTLTextFlowable renders them superscript.
-    parts[0] = re.sub(r"[.!?…,:;]+$", "", parts[0]).rstrip()
-    question_text = _ensure_period(" ".join(part for part in parts if part))
+    # Keep the Excel question wording and punctuation unchanged.
+    question_text = " ".join(part for part in parts if part)
     q_para = _paragraph(question_text, font=bold_font, size=size,
         leading=size * (1.24 if compact else 1.38), bold=True)
     _, body_height = q_para.wrap(body_width, 10000)
@@ -243,7 +196,8 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
     for number, answer in enumerate(question.answers, start=1):
         if not answer.strip():
             continue
-        answer_text = _ensure_period(answer)
+        # Keep the Excel answer wording and punctuation unchanged.
+        answer_text = answer
         para = _paragraph(answer_text, font=font, size=answer_size,
             leading=answer_size * (1.24 if compact else 1.36))
         para.wrap(body_width, 10000)

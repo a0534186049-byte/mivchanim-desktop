@@ -1,7 +1,7 @@
 import unittest
 
 from exam_logic import ExamResult, Question
-from pdf_builder import build_exam_pdf, _font_scale, _question_marker, RTLTextFlowable
+from pdf_builder import build_exam_pdf, _font_scale, _question_marker, RTLTextFlowable, _make_block
 
 
 class PdfBuilderTests(unittest.TestCase):
@@ -11,21 +11,43 @@ class PdfBuilderTests(unittest.TestCase):
         self.assertEqual(_question_marker(15), "ט״ו.")
         self.assertEqual(_question_marker(16), "ט״ז.")
 
-    def test_inline_numbers_use_drawn_superscript_markers(self):
-        flowable = RTLTextFlowable("שאלה 1 בשיירות 2 אין שיירות", font="Helvetica", size=10, leading=12)
+    def test_inline_numbers_remain_ordinary_text(self):
+        original = "אמר תנו 1 בשיירות מצויות / 2 אין שיירות מצויות"
+        flowable = RTLTextFlowable(original, font="Helvetica", size=10, leading=12)
         flowable.wrap(300, 1000)
-        self.assertEqual(list(flowable.inline_numbers.values()), ["1", "2"])
-        self.assertNotIn("¹", flowable.logical_text)
-        self.assertNotIn("²", flowable.logical_text)
+        self.assertEqual(flowable.logical_text, original)
+        self.assertEqual(" ".join(flowable.lines), original)
+
+    def test_question_and_answers_keep_excel_text_and_punctuation(self):
+        question_text = "אמר תנו? 1 בשיירות מצויות / 2 אין שיירות מצויות"
+        answer_text = "1 א. לא יחזיר; 2 ב. מחלוקת רבה ור׳ זירא."
+        question = Question(
+            "בבא מציעא",
+            "",
+            18,
+            question_text,
+            (answer_text, "2. יחזיר?", "", ""),
+            "rashi",
+            2,
+        )
+        block = _make_block(
+            question,
+            0,
+            300,
+            "Helvetica",
+            "Helvetica-Bold",
+            10,
+            compact=True,
+        )
+        self.assertEqual(block.question_para.logical_text, question_text)
+        self.assertEqual(block.answers[0][1].logical_text, answer_text)
+        self.assertEqual(block.answers[1][1].logical_text, "2. יחזיר?")
 
     def test_logical_text_is_wrapped_before_visual_reordering(self):
         original = "שאלה ארוכה עם מספר 1 ולאחריו עוד מילים"
         flowable = RTLTextFlowable(original, font="Helvetica", size=10, leading=12)
         flowable.wrap(90, 1000)
-        logical_lines = " ".join(flowable.lines)
-        for marker, digits in flowable.inline_numbers.items():
-            logical_lines = logical_lines.replace(marker, digits)
-        self.assertEqual(logical_lines, original)
+        self.assertEqual(" ".join(flowable.lines), original)
 
     def test_a5_uses_a_slightly_smaller_body_font(self):
         self.assertEqual(_font_scale("a4"), 1.0)

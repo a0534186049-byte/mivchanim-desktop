@@ -415,6 +415,7 @@ class ExamApp(tk.Tk):
         file_actions = tk.Frame(file_inner, bg=PANEL)
         file_actions.pack(side="right")
         RoundedButton(file_actions, text="בחר קובץ Excel", command=self._choose_excel, variant="accent").pack(side="right")
+        RoundedButton(file_actions, text="טען Excel מחדש", command=self._reload_excel, variant="soft").pack(side="right", padx=(0, 8))
         self._label(file_inner, "מאגר השאלות", size=13, color=NAVY, bold=True).pack(side="right", padx=(0, 18))
         tk.Label(file_panel, textvariable=self.file_label_var, bg=PANEL, fg=MUTED, font=(FONT_NAME, 10), anchor="e", justify="right", wraplength=760).pack(fill="x", padx=20, pady=(0, 12))
 
@@ -499,7 +500,30 @@ class ExamApp(tk.Tk):
         if path:
             self._load_excel(path, show_errors=True)
 
-    def _load_excel(self, path: str, *, show_errors: bool) -> None:
+    def _reload_excel(self) -> None:
+        if not self.excel_path:
+            show_app_dialog(
+                self,
+                "לא נבחר קובץ Excel",
+                "תחילה יש לבחור קובץ Excel באמצעות הכפתור ״בחר קובץ Excel״.",
+                "warning",
+            )
+            return
+        # Keep the active category when re-reading the same workbook.
+        previous_category = self.category_var.get()
+        self._load_excel(
+            self.excel_path,
+            show_errors=True,
+            preserve_category=previous_category,
+        )
+
+    def _load_excel(
+        self,
+        path: str,
+        *,
+        show_errors: bool,
+        preserve_category: str | None = None,
+    ) -> None:
         try:
             questions, categories, status = load_questions(path)
         except ExcelLoadError as exc:
@@ -511,7 +535,12 @@ class ExamApp(tk.Tk):
         self.categories = categories
         self.excel_path = str(Path(path).resolve())
         self.file_label_var.set(self.excel_path)
-        self.category_var.set(categories[0] if categories else "")
+        selected_category = (
+            preserve_category
+            if preserve_category in categories
+            else (categories[0] if categories else "")
+        )
+        self.category_var.set(selected_category)
         save_settings({**self.settings, "last_excel": self.excel_path})
         self.settings["last_excel"] = self.excel_path
         self.status_var.set(status)
