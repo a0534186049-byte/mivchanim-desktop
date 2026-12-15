@@ -63,13 +63,28 @@ class ExamGenerationTests(unittest.TestCase):
         )
         self.assertEqual(len({item.source_row for item in result.questions}), 3)
 
-    def test_page_order_and_original_order_within_page(self):
-        # Input list deliberately starts with a later daf; output is sorted by daf,
-        # while equal daf entries retain their original Excel row order.
-        pool = [q(10, "יט."), q(3, "יח."), q(2, "יח."), q(11, "יט:")]
-        result = generate_exam(pool, category="בבא מציעא", mode="gapat", total_questions=4,
+    def test_page_order_is_preserved_and_questions_shuffle_within_page(self):
+        pool = [
+            q(10, "יט."), q(3, "יח."), q(2, "יח."),
+            q(11, "יט:"), q(4, "יח."), q(12, "יט."),
+        ]
+        first = generate_exam(pool, category="בבא מציעא", mode="gapat", total_questions=6,
+                              gapat_questions=0, rng=random.Random(1))
+        second = generate_exam(pool, category="בבא מציעא", mode="gapat", total_questions=6,
                                gapat_questions=0, rng=random.Random(2))
-        self.assertEqual([item.source_row for item in result.questions], [2, 3, 10, 11])
+
+        first_pages = [item.page_number for item in first.questions]
+        second_pages = [item.page_number for item in second.questions]
+        self.assertEqual(first_pages, sorted(first_pages))
+        self.assertEqual(second_pages, sorted(second_pages))
+
+        first_by_page = {}
+        second_by_page = {}
+        for item in first.questions:
+            first_by_page.setdefault(item.page_number, []).append(item.source_row)
+        for item in second.questions:
+            second_by_page.setdefault(item.page_number, []).append(item.source_row)
+        self.assertNotEqual(first_by_page, second_by_page)
 
     def test_reverse_range_is_rejected(self):
         with self.assertRaises(ExamInputError):
