@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -212,8 +213,9 @@ class RoundedCombo(tk.Frame):
         self.label=tk.Label(self,textvariable=self.variable,bg="#FFFFFF",fg=INK,
             font=(FONT_NAME,11),anchor="e",cursor="hand2")
         self.label.place(x=12,y=3,relwidth=1,width=-42,relheight=1,height=-6)
-        self.arrow=tk.Label(self,text="⌄",bg="#FFFFFF",fg=TEAL,font=(FONT_NAME,17,"bold"),cursor="hand2")
-        self.arrow.place(relx=1,x=-30,y=1,width=24,height=36)
+        self.arrow=tk.Canvas(self,bg="#FFFFFF",bd=0,highlightthickness=0,cursor="hand2")
+        self.arrow.place(relx=1,x=-32,y=2,width=28,height=36)
+        self.arrow.create_line(7,14,14,21,21,14,fill=TEAL,width=2.2,capstyle="round",joinstyle="round")
         for item in (self,self.canvas,self.label,self.arrow):
             item.bind("<Button-1>",self.open_popup,add="+")
         self.bind("<Configure>",self.redraw,add="+")
@@ -389,7 +391,7 @@ class ExamApp(tk.Tk):
         self.main_frame = tk.Frame(self, bg=BG)
         self.main_frame.pack(fill="both", expand=True)
 
-        header = tk.Frame(self.main_frame, bg=NAVY, height=116)
+        header = tk.Frame(self.main_frame, bg=NAVY, height=132)
         header.pack(fill="x")
         header.pack_propagate(False)
         seal = tk.Canvas(header, width=76, height=76, bg=NAVY, highlightthickness=0)
@@ -567,7 +569,7 @@ class ExamApp(tk.Tk):
         self.main_frame = tk.Frame(self, bg=BG)
         self.main_frame.pack(fill="both", expand=True)
 
-        toolbar = tk.Frame(self.main_frame, bg=NAVY, height=82)
+        toolbar = tk.Frame(self.main_frame, bg=NAVY, height=104)
         toolbar.pack(fill="x")
         toolbar.pack_propagate(False)
         actions = tk.Frame(toolbar, bg=NAVY)
@@ -634,21 +636,30 @@ class ExamApp(tk.Tk):
 
     def _save_pdf(self) -> None:
         if not self.pdf_bytes or not self.current_result:
+            show_app_dialog(self, "שמירת PDF", "אין כרגע מבחן מוכן לשמירה.", "warning")
             return
+
         suggested = self._suggested_pdf_name(self.current_result)
-        path = filedialog.asksaveasfilename(
-            parent=self,
-            title="שמירת מבחן כ־PDF",
-            defaultextension=".pdf",
-            initialfile=suggested,
-            filetypes=[("קובץ PDF", "*.pdf")],
-        )
-        if not path:
-            return
         try:
+            self.update_idletasks()
+            documents = Path.home() / "Documents"
+            initial_dir = documents if documents.is_dir() else Path.home()
+            path = filedialog.asksaveasfilename(
+                parent=self,
+                title="שמירת מבחן כ־PDF",
+                defaultextension=".pdf",
+                initialdir=str(initial_dir),
+                initialfile=suggested,
+                filetypes=[("קובץ PDF", "*.pdf")],
+                confirmoverwrite=True,
+            )
+            if not path:
+                return
+
             Path(path).write_bytes(self.pdf_bytes)
+            self.status_var.set("המבחן נשמר בהצלחה.")
             show_app_dialog(self, "נשמר בהצלחה", f"קובץ ה־PDF נשמר בהצלחה:\n{path}", "success")
-        except OSError as exc:
+        except Exception as exc:
             show_app_dialog(self, "שגיאה בשמירה", f"לא ניתן לשמור את הקובץ.\n{exc}", "error")
 
     def _print(self) -> None:
