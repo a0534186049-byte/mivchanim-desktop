@@ -92,16 +92,16 @@ def _register_fonts() -> tuple[str, str]:
 
 
 def _visual(text: str) -> str:
-    # Convert each already-wrapped Hebrew line to visual order only at draw time.
-    return get_display(text or "")
+    # Treat every wrapped text line as an RTL paragraph, including lines that
+    # begin with Latin characters, numbers, brackets, or punctuation.
+    try:
+        return get_display(text or "", base_dir="R")
+    except TypeError:
+        return get_display(text or "")
 
 
 class RTLTextFlowable(Flowable):
-    """Right-aligned Hebrew text that wraps in logical order and draws line-by-line.
-
-    Text from Excel is kept as ordinary text. Inline digits are not parsed,
-    raised, or resized; the bidi conversion is used only for correct RTL display.
-    """
+    """Wrap Hebrew in logical order, then draw visual lines with raised numeric runs."""
 
     def __init__(self, text: str, *, font: str, size: float, leading: float):
         super().__init__()
@@ -113,16 +113,33 @@ class RTLTextFlowable(Flowable):
         self.height = 0.0
         self.width = 0.0
 
+    @staticmethod
+    def _visual_runs(visual_line: str) -> list[tuple[str, bool]]:
+        # Keep digits as normal text but draw them smaller and higher. This avoids
+        # Unicode superscript glyphs that may be missing in Hebrew fonts.
+        return [
+            (part, bool(re.fullmatch(r"\d+", part)))
+            for part in re.split(r"(\d+)", visual_line)
+            if part
+        ]
+
+    def _runs_width(self, runs: list[tuple[str, bool]]) -> float:
+        total = 0.0
+        for part, is_number in runs:
+            run_size = max(5.5, self.font_size * 0.72) if is_number else self.font_size
+            total += pdfmetrics.stringWidth(part, self.font, run_size)
+        return total
+
     def _line_width(self, logical_line: str) -> float:
-        visual_line = _visual(logical_line)
-        return pdfmetrics.stringWidth(visual_line, self.font, self.font_size)
+        return self._runs_width(self._visual_runs(_visual(logical_line)))
 
     def wrap(self, availWidth: float, availHeight: float) -> tuple[float, float]:
         self.width = availWidth
         words = self.logical_text.split()
         lines: list[str] = []
         current = ""
-
+        # Determine line breaks before visual reordering so bidi cannot move words
+        # across lines. The line's visual width accounts for smaller raised digits.
         for word in words:
             candidate = f"{current} {word}".strip()
             if not current or self._line_width(candidate) <= availWidth:
@@ -130,12 +147,10 @@ class RTLTextFlowable(Flowable):
             else:
                 lines.append(current)
                 current = word
-
         if current:
             lines.append(current)
         if not lines:
             lines = [""]
-
         self.lines = lines
         self.height = max(self.leading, len(lines) * self.leading)
         return availWidth, self.height
@@ -144,20 +159,21 @@ class RTLTextFlowable(Flowable):
         self.canv.saveState()
         try:
             for line_index, logical_line in enumerate(self.lines):
-                visual_line = _visual(logical_line)
-                cursor_x = self.width - pdfmetrics.stringWidth(
-                    visual_line, self.font, self.font_size
-                )
+                runs = self._visual_runs(_visual(logical_line))
+                cursor_x = self.width - self._runs_width(runs)
                 baseline = (
                     self.height
                     - (line_index + 1) * self.leading
                     + max(1.0, (self.leading - self.font_size) * 0.5)
                 )
-                self.canv.setFont(self.font, self.font_size)
-                self.canv.drawString(cursor_x, baseline, visual_line)
+                for part, is_number in runs:
+                    run_size = max(5.5, self.font_size * 0.72) if is_number else self.font_size
+                    y = baseline + (self.font_size * 0.34 if is_number else 0.0)
+                    self.canv.setFont(self.font, run_size)
+                    self.canv.drawString(cursor_x, y, part)
+                    cursor_x += pdfmetrics.stringWidth(part, self.font, run_size)
         finally:
             self.canv.restoreState()
-
 
 def _paragraph(text: str, *, font: str, size: float, leading: float, bold: bool = False) -> RTLTextFlowable:
     return RTLTextFlowable(text, font=font, size=size, leading=leading)
@@ -175,6 +191,12 @@ def _question_marker(number: int) -> str:
     value = number_to_gematria(number).replace("'", "׳").replace('"', "״")
     return value + "."
 
+
+def _draw_answer_marker(pdf, number: str, right_edge: float, baseline: float, font: str, size: float) -> None:
+    # In RTL reading order the digit is at the right and its period immediately left.
+    pdf.drawRightString(right_edge, baseline, number)
+    number_width = pdfmetrics.stringWidth(number, font, size)
+    pdf.drawRightString(right_edge - number_width - 0.8, baseline, ".")
 
 def _make_block(question: Question, index: int, column_width: float, font: str, bold_font: str, size: float, compact: bool) -> _QuestionBlock:
     label_width = max(15.0, size * 1.8)
@@ -264,9 +286,8 @@ def _draw_header(pdf: canvas.Canvas, result: ExamResult, page_width: float, page
     meta_y = top - 26
     pdf.setFillColor(colors.black)
     pdf.setFont(font, 9.5)
-    pdf.drawRightString(page_width - margin_x, meta_y, _visual("שם התלמיד: __________________"))
-    pdf.drawCentredString(page_width / 2, meta_y, _visual("שיעור: __________"))
-    pdf.drawString(margin_x, meta_y, _visual("ציון: ______"))
+    pdf.drawRightString(page_width - margin_x, meta_y, _visual("שם: __________________"))
+    pdf.drawString(margin_x, meta_y, _visual("שיעור: __________"))
 
     title_y = meta_y - 27
     pdf.setFillColor(colors.black)
@@ -304,7 +325,14 @@ def _draw_blocks(pdf: canvas.Canvas, page_columns: list[list[_PlacedBlock]], *, 
                 line_height = max(paragraph.height, block.answer_size * 1.25)
                 pdf.setFillColor(colors.black)
                 pdf.setFont("MivchanimHebrew", block.answer_size)
-                pdf.drawRightString(right_edge - 1, cursor - block.answer_size * 0.93, number + ".")
+                _draw_answer_marker(
+                    pdf,
+                    number,
+                    right_edge - 1,
+                    cursor - block.answer_size * 0.93,
+                    "MivchanimHebrew",
+                    block.answer_size,
+                )
                 paragraph.drawOn(pdf, column_x, cursor - paragraph.height)
                 cursor -= line_height
                 if answer_index < len(block.answers) - 1:
