@@ -34,16 +34,36 @@ class ExamGenerationTests(unittest.TestCase):
             q(8, "כ", "gapat"),
         ]
 
-    def test_rashi_limit_per_source_page(self):
+    def test_rashi_uses_requested_total_across_all_pages(self):
         result = generate_exam(
-            self.questions, category="בבא מציעא", mode="rashi", questions_per_page=1,
-            rng=random.Random(5),
+            self.questions, category="בבא מציעא", mode="rashi",
+            rashi_total_questions=3, rng=random.Random(5),
+        )
+        self.assertEqual(len(result.questions), 3)
+        self.assertEqual(result.requested_question_count, 3)
+        self.assertEqual(result.missing_question_count, 0)
+        self.assertEqual([q.page_number for q in result.questions],
+                         sorted(q.page_number for q in result.questions))
+
+    def test_rashi_shortage_creates_all_available_and_reports_missing(self):
+        result = generate_exam(
+            self.questions, category="בבא מציעא", mode="rashi",
+            rashi_total_questions=10, rng=random.Random(5),
         )
         self.assertEqual(len(result.questions), 4)
-        counts = {}
-        for item in result.questions:
-            counts[item.page_text] = counts.get(item.page_text, 0) + 1
-        self.assertTrue(all(count == 1 for count in counts.values()))
+        self.assertEqual(result.requested_question_count, 10)
+        self.assertEqual(result.missing_question_count, 6)
+
+    def test_rashi_limit_applies_only_to_selected_range(self):
+        result = generate_exam(
+            self.questions, category="בבא מציעא", mode="rashi",
+            rashi_total_questions=5,
+            range1_from="יח.", range1_to="יט.",
+            rng=random.Random(5),
+        )
+        self.assertEqual(len(result.questions), 3)
+        self.assertEqual(result.missing_question_count, 2)
+        self.assertTrue(all(q.page_number in {18,19} for q in result.questions))
 
     def test_gapat_total_and_requested_subset(self):
         result = generate_exam(
