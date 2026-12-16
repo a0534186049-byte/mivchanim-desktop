@@ -342,6 +342,7 @@ class ExamApp(tk.Tk):
         self.range2_from_var = tk.StringVar()
         self.range2_to_var = tk.StringVar()
         self.qpp_var = tk.StringVar(value="1")
+        self.rashi_total_var = tk.StringVar(value="10")
         self.total_var = tk.StringVar(value="5")
         self.gapat_var = tk.StringVar(value="5")
         self.paper_var = tk.StringVar(value="a4")
@@ -434,8 +435,7 @@ class ExamApp(tk.Tk):
 
         self._field_pair(form, "טווח א׳ — מדף עד דף", self.range1_from_var, self.range1_to_var, 1, 1)
         self._field_pair(form, "טווח ב׳ — אופציונלי", self.range2_from_var, self.range2_to_var, 1, 0)
-        # Fixed internal default for Rashi; no quantity selector is displayed.
-        self.qpp_frame = None
+        self.rashi_total_frame = self._field_entry(form, "כמות שאלות במבחן רש״י", self.rashi_total_var, 2, 0)
         self.total_frame = self._field_entry(form, "כמות שאלות כוללת במבחן גפ״ת", self.total_var, 2, 0)
         self.gapat_frame = self._field_entry(form, "מתוכן — כמות שאלות גפ״ת", self.gapat_var, 3, 0)
         self._field_combo(form, "גודל דף להדפסה", self.paper_var, [("A4", "a4"), ("A5 — חוברת", "a5")], 3, 1, values_are_pairs=True)
@@ -560,6 +560,7 @@ class ExamApp(tk.Tk):
         mode = self.mode_var.get()
         # Values stored in the variables remain stable even though combo labels are Hebrew.
         is_gapat = mode == "gapat"
+        self.rashi_total_frame.grid() if not is_gapat else self.rashi_total_frame.grid_remove()
         for widget in (self.total_frame, self.gapat_frame):
             widget.grid() if is_gapat else widget.grid_remove()
 
@@ -578,6 +579,7 @@ class ExamApp(tk.Tk):
                 range2_from=self.range2_from_var.get(),
                 range2_to=self.range2_to_var.get(),
                 questions_per_page=int(self.qpp_var.get() or "1"),
+                rashi_total_questions=int(self.rashi_total_var.get() or "10"),
                 total_questions=int(self.total_var.get() or "5"),
                 gapat_questions=int(self.gapat_var.get() or "0"),
                 paper=self.paper_var.get(),
@@ -591,6 +593,16 @@ class ExamApp(tk.Tk):
         self.current_result = result
         self.pdf_bytes = pdf_bytes
         self._show_preview()
+        if result.missing_question_count:
+            generated_count = len(result.questions)
+            missing_count = result.missing_question_count
+            show_app_dialog(
+                self,
+                "נוצר מבחן עם פחות שאלות מהמבוקש",
+                f"ביקשת {result.requested_question_count} שאלות, אך נמצאו רק {generated_count}. "
+                f"חסרות {missing_count} שאלות. אפשר ללחוץ על ״טען Excel מחדש״ לאחר שמירת שינויים בקובץ ולנסות שוב.",
+                "warning",
+            )
 
     def _show_preview(self) -> None:
         if self.main_frame.winfo_exists():
