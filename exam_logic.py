@@ -44,6 +44,8 @@ class ExamResult:
     subtitle: str
     questions: tuple[Question, ...]
     paper: str
+    requested_question_count: int = 0
+    missing_question_count: int = 0
 
 
 def clean_text(value: object | None) -> str:
@@ -159,6 +161,7 @@ def generate_exam(
     range2_from: str = "",
     range2_to: str = "",
     questions_per_page: int = 1,
+    rashi_total_questions: int = 10,
     total_questions: int = 5,
     gapat_questions: int = 5,
     paper: str = "a4",
@@ -184,8 +187,8 @@ def generate_exam(
     has_b = b_from is not None or b_to is not None
 
     if mode == "rashi":
-        if not isinstance(questions_per_page, int) or not 1 <= questions_per_page <= 150:
-            raise ExamInputError("יש להזין כמות שאלות לכל דף בין 1 ל־150.")
+        if not isinstance(rashi_total_questions, int) or not 1 <= rashi_total_questions <= 500:
+            raise ExamInputError("יש להזין כמות שאלות במבחן רש״י בין 1 ל־500.")
     else:
         if not isinstance(total_questions, int) or not 1 <= total_questions <= 500:
             raise ExamInputError("יש להזין כמות שאלות כוללת בין 1 ל־500.")
@@ -205,18 +208,19 @@ def generate_exam(
         raise ExamInputError("לא נמצאו שאלות בקטגוריה ובטווח הדפים שנבחרו.")
 
     selected: list[Question] = []
+    requested_question_count = 0
+    missing_question_count = 0
     if mode == "rashi":
-        # Match the prototype: random selection up to N questions in each source page.
-        by_page: dict[str, list[Question]] = defaultdict(list)
-        for item in filtered:
-            if item.question_type == "rashi":
-                by_page[item.page_text].append(item)
-        for page_questions in by_page.values():
-            pool = list(page_questions)
-            rng.shuffle(pool)
-            selected.extend(pool[:questions_per_page])
-        if not selected:
-            raise ExamInputError("לא נמצאו שאלות רש״י בטווח שנבחר.")
+        # Select the requested total from all matching Rashi questions, across all
+        # pages in the chosen category/range. If fewer exist, use every available
+        # question and report the shortage instead of failing the exam generation.
+        rashi_pool = [item for item in filtered if item.question_type == "rashi"]
+        if not rashi_pool:
+            raise ExamInputError("לא נמצאו שאלות רש״י במסכת או בטווח הדפים שנבחר.")
+        requested_question_count = rashi_total_questions
+        rng.shuffle(rashi_pool)
+        selected = rashi_pool[:rashi_total_questions]
+        missing_question_count = max(0, rashi_total_questions - len(selected))
         title = f"מבחן {category}"
     else:
         rashi_pool = [q for q in filtered if q.question_type == "rashi"]
@@ -233,6 +237,7 @@ def generate_exam(
         selected.extend(rashi_pool[:wanted_rashi])
         selected.extend(gapat_pool[:gapat_questions])
         title = f"מבחן {category}"
+        requested_question_count = total_questions
 
     # Keep daf order stable, but reshuffle selected questions inside each daf
     # every time a test is generated. Selection above is also random, so alternate
@@ -265,4 +270,6 @@ def generate_exam(
         subtitle=subtitle,
         questions=tuple(selected),
         paper=paper,
+        requested_question_count=requested_question_count,
+        missing_question_count=missing_question_count,
     )
