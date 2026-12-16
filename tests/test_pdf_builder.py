@@ -1,7 +1,15 @@
 import unittest
 
 from exam_logic import ExamResult, Question
-from pdf_builder import build_exam_pdf, _font_scale, _question_marker, RTLTextFlowable, _make_block
+from pdf_builder import (
+    build_exam_pdf,
+    _font_scale,
+    _question_marker,
+    RTLTextFlowable,
+    _make_block,
+    _draw_answer_marker,
+    _visual,
+)
 
 
 class PdfBuilderTests(unittest.TestCase):
@@ -11,12 +19,26 @@ class PdfBuilderTests(unittest.TestCase):
         self.assertEqual(_question_marker(15), "ט״ו.")
         self.assertEqual(_question_marker(16), "ט״ז.")
 
-    def test_inline_numbers_remain_ordinary_text(self):
+    def test_inline_numbers_remain_text_but_are_rendered_smaller_and_raised(self):
         original = "אמר תנו 1 בשיירות מצויות / 2 אין שיירות מצויות"
         flowable = RTLTextFlowable(original, font="Helvetica", size=10, leading=12)
         flowable.wrap(300, 1000)
         self.assertEqual(flowable.logical_text, original)
         self.assertEqual(" ".join(flowable.lines), original)
+        runs = flowable._visual_runs(_visual(original))
+        self.assertEqual([part for part, is_number in runs if is_number], ["1", "2"])
+
+    def test_answer_period_is_drawn_left_of_number(self):
+        class CanvasSpy:
+            def __init__(self):
+                self.calls = []
+            def drawRightString(self, x, y, text):
+                self.calls.append((x, y, text))
+
+        spy = CanvasSpy()
+        _draw_answer_marker(spy, "1", 200, 12, "Helvetica", 10)
+        self.assertEqual([call[2] for call in spy.calls], ["1", "."])
+        self.assertLess(spy.calls[1][0], spy.calls[0][0])
 
     def test_question_and_answers_keep_excel_text_and_punctuation(self):
         question_text = "אמר תנו? 1 בשיירות מצויות / 2 אין שיירות מצויות"
