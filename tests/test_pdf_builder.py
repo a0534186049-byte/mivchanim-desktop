@@ -26,7 +26,9 @@ class PdfBuilderTests(unittest.TestCase):
         self.assertEqual(flowable.logical_text, original)
         self.assertEqual(" ".join(flowable.lines), original)
         runs = flowable._visual_runs(_visual(original))
-        self.assertEqual([part for part, is_number in runs if is_number], ["1", "2"])
+        # The visual left-to-right run order is reversed for an RTL paragraph;
+        # reading from the right edge still yields 1 followed by 2.
+        self.assertEqual([part for part, is_number in runs if is_number], ["2", "1"])
 
     def test_answer_period_is_drawn_left_of_number(self):
         class CanvasSpy:
