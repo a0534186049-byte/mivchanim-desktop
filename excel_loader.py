@@ -33,12 +33,6 @@ def load_questions(path: str | Path) -> tuple[list[Question], list[str], str]:
         raise ExcelLoadError("יש לבחור קובץ Excel בפורמט ‎.xlsx.")
     if not file_path.is_file():
         raise ExcelLoadError("קובץ Excel שנבחר אינו נמצא. יש לבחור את הקובץ מחדש.")
-    # Excel creates a sibling lock file while the workbook is open. Respect it
-    # instead of trying to read a workbook that may be changing.
-    lock_file = file_path.with_name("~$" + file_path.name)
-    if lock_file.exists():
-        raise ExcelLoadError("קובץ Excel פתוח כעת בתוכנת Excel. יש לסגור אותו ולנסות שוב.")
-
     workbook = None
     try:
         workbook = load_workbook(file_path, read_only=True, data_only=True)
