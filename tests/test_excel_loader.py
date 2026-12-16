@@ -36,13 +36,14 @@ class ExcelLoaderTests(unittest.TestCase):
             with self.assertRaises(ExcelLoadError):
                 load_questions(path)
 
-    def test_rejects_workbook_when_excel_lock_is_present(self):
+    def test_loads_workbook_even_when_excel_lock_file_exists(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "questions.xlsx"
             self._create_book(path)
             (Path(folder) / "~$questions.xlsx").touch()
-            with self.assertRaisesRegex(ExcelLoadError, "פתוח כעת"):
-                load_questions(path)
+            questions, categories, _message = load_questions(path)
+            self.assertEqual(len(questions), 2)
+            self.assertEqual(categories, ["בבא מציעא"])
 
 
 if __name__ == "__main__":
