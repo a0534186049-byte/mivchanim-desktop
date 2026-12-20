@@ -192,6 +192,12 @@ def _question_marker(number: int) -> str:
     return value + "."
 
 
+def _question_label_width(number: int, font: str, size: float) -> float:
+    marker_width = pdfmetrics.stringWidth(_visual(_question_marker(number)), font, size)
+    breathing_room = max(5.0, size * 0.60)
+    return max(size * 1.8, marker_width + breathing_room)
+
+
 def _draw_answer_marker(pdf, number: str, right_edge: float, baseline: float, font: str, size: float) -> None:
     # In RTL reading order the digit is at the right and its period immediately left.
     pdf.drawRightString(right_edge, baseline, number)
@@ -199,7 +205,7 @@ def _draw_answer_marker(pdf, number: str, right_edge: float, baseline: float, fo
     pdf.drawRightString(right_edge - number_width - 0.8, baseline, ".")
 
 def _make_block(question: Question, index: int, column_width: float, font: str, bold_font: str, size: float, compact: bool) -> _QuestionBlock:
-    label_width = max(15.0, size * 1.8)
+    label_width = _question_label_width(index + 1, bold_font, size)
     body_width = column_width - label_width
     answer_size = size * 0.96
     parts = [question.question]

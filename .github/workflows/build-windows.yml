@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/full-exam-generator
+      - design/ui-redesign
   pull_request:
     branches:
       - main
@@ -31,14 +32,14 @@ jobs:
         run: python -m pip install -r requirements-build.txt
 
       - name: Apply approved UI and PDF corrections
-        if: github.ref == 'refs/heads/feature/full-exam-generator'
+        if: github.ref == 'refs/heads/feature/full-exam-generator' || github.ref == 'refs/heads/design/ui-redesign'
         run: python scripts/apply_approved_fixes.py
 
       - name: Prepare bundled fonts and application icon
         run: python build/prepare_assets.py
 
       - name: Commit readable source and bundled font assets
-        if: github.ref == 'refs/heads/feature/full-exam-generator'
+        if: github.ref == 'refs/heads/feature/full-exam-generator' || github.ref == 'refs/heads/design/ui-redesign'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -51,7 +52,7 @@ jobs:
           if ($hasChanges) {
             git commit -m "feat: apply approved turquoise UI and PDF corrections [skip ci]"
             if ($LASTEXITCODE -ne 0) { throw "Unable to commit the approved source changes." }
-            git -c http.extraheader="AUTHORIZATION: bearer $env:GH_TOKEN" push origin HEAD:feature/full-exam-generator
+            git -c http.extraheader="AUTHORIZATION: bearer $env:GH_TOKEN" push origin "HEAD:$env:GITHUB_REF_NAME"
             if ($LASTEXITCODE -ne 0) { throw "Unable to push the approved source changes." }
           } else {
             Write-Host "No source changes to commit."
@@ -135,3 +136,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the installer to the testing Release assets.' }
           $assetNames = gh release view latest-testing --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
           if ($LASTEXITCODE -ne 0 -or $assetNames -notcontains 'Mivchanim-Setup.exe') { throw 'Testing installer asset verification failed.' }
+
+ 
+      - name: Update design Release on design branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/design/ui-redesign'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest-design --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create latest-design --repo $env:GITHUB_REPOSITORY --title 'מערכת מבחנים – עיצוב חדש' --notes 'גרסת העיצוב החדשה מהענף design/ui-redesign.' --target design/ui-redesign
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to create the design Release.' }
+          }
+          gh release upload latest-design 'dist/installer/Mivchanim-Setup.exe' --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the installer to the design Release assets.' }
+          $assetNames = gh release view latest-design --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE -ne 0 -or $assetNames -notcontains 'Mivchanim-Setup.exe') { throw 'Design installer asset verification failed.' }

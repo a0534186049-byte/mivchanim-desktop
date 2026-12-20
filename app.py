@@ -295,6 +295,46 @@ class RoundedButton(tk.Frame):
         if callable(self.command): self.command()
 
 
+class ScrollableFrame(tk.Frame):
+    """A vertically scrollable container for screens taller than the display."""
+
+    def __init__(self, master, *, bg=BG):
+        super().__init__(master, bg=bg, bd=0, highlightthickness=0)
+        self.canvas = tk.Canvas(self, bg=bg, bd=0, highlightthickness=0)
+        self.scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.scrollbar.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.inner = tk.Frame(self.canvas, bg=bg, bd=0, highlightthickness=0)
+        self.window_id = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", self._update_scroll_region, add="+")
+        self.canvas.bind("<Configure>", self._resize_inner, add="+")
+        self._wheel_binding = self.bind_all("<MouseWheel>", self._on_mousewheel, add="+")
+        self.bind("<Destroy>", self._cleanup, add="+")
+
+    def _update_scroll_region(self, _event=None):
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def _resize_inner(self, event):
+        self.canvas.itemconfigure(self.window_id, width=event.width)
+
+    def _on_mousewheel(self, event):
+        if not self.winfo_exists():
+            return
+        units = int(-event.delta / 120)
+        if units == 0 and event.delta:
+            units = -1 if event.delta > 0 else 1
+        if units:
+            self.canvas.yview_scroll(units, "units")
+
+    def _cleanup(self, event):
+        if event.widget is self:
+            try:
+                self.unbind_all("<MouseWheel>")
+            except tk.TclError:
+                pass
+
+
 def show_app_dialog(parent,title,message,kind="error"):
     accent={"error":RED,"warning":TEAL,"success":GREEN,"info":TEAL_DARK}.get(kind,TEAL_DARK)
     dialog=tk.Toplevel(parent); dialog.title(title); dialog.configure(bg=BG)
@@ -320,8 +360,12 @@ class ExamApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title(APP_NAME)
-        self.geometry("1100x820")
-        self.minsize(880, 680)
+        screen_width = self.winfo_screenwidth()
+        screen_height = self.winfo_screenheight()
+        initial_width = min(1100, max(760, screen_width - 80))
+        initial_height = min(820, max(560, screen_height - 100))
+        self.geometry(f"{initial_width}x{initial_height}")
+        self.minsize(min(initial_width, 760), min(initial_height, 560))
         self.configure(bg=BG)
         self.option_add("*Font", (FONT_NAME, 11))
         register_private_font()
@@ -388,9 +432,20 @@ class ExamApp(tk.Tk):
 
     def _show_editor(self) -> None:
         if hasattr(self, "main_frame"):
-            self.main_frame.destroy()
-        self.main_frame = tk.Frame(self, bg=BG)
-        self.main_frame.pack(fill="both", expand=True)
+            try:
+                if self.main_frame.winfo_exists():
+                    self.main_frame.destroy()
+            except tk.TclError:
+                pass
+        if hasattr(self, "editor_scroll"):
+            try:
+                if self.editor_scroll.winfo_exists():
+                    self.editor_scroll.destroy()
+            except tk.TclError:
+                pass
+        self.editor_scroll = ScrollableFrame(self, bg=BG)
+        self.editor_scroll.pack(fill="both", expand=True)
+        self.main_frame = self.editor_scroll.inner
 
         header = tk.Frame(self.main_frame, bg=NAVY, height=132)
         header.pack(fill="x")
@@ -605,8 +660,18 @@ class ExamApp(tk.Tk):
             )
 
     def _show_preview(self) -> None:
-        if self.main_frame.winfo_exists():
-            self.main_frame.destroy()
+        if hasattr(self, "main_frame"):
+            try:
+                if self.main_frame.winfo_exists():
+                    self.main_frame.destroy()
+            except tk.TclError:
+                pass
+        if hasattr(self, "editor_scroll"):
+            try:
+                if self.editor_scroll.winfo_exists():
+                    self.editor_scroll.destroy()
+            except tk.TclError:
+                pass
         self.main_frame = tk.Frame(self, bg=BG)
         self.main_frame.pack(fill="both", expand=True)
 

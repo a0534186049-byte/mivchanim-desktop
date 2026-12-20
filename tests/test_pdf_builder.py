@@ -5,6 +5,8 @@ from pdf_builder import (
     build_exam_pdf,
     _font_scale,
     _question_marker,
+    _question_label_width,
+    _register_fonts,
     RTLTextFlowable,
     _make_block,
     _draw_answer_marker,
@@ -18,6 +20,17 @@ class PdfBuilderTests(unittest.TestCase):
         self.assertEqual(_question_marker(2), "ב׳.")
         self.assertEqual(_question_marker(15), "ט״ו.")
         self.assertEqual(_question_marker(16), "ט״ז.")
+
+    def test_question_marker_spacing_scales_after_ten(self):
+        _regular_font, bold_font = _register_fonts()
+        self.assertGreater(
+            _question_label_width(11, bold_font, 10),
+            _question_label_width(1, bold_font, 10),
+        )
+        self.assertGreater(
+            _question_label_width(12, bold_font, 10),
+            _question_label_width(2, bold_font, 10),
+        )
 
     def test_inline_numbers_remain_text_but_are_rendered_smaller_and_raised(self):
         original = "אמר תנו 1 בשיירות מצויות / 2 אין שיירות מצויות"
