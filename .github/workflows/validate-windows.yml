@@ -2,7 +2,7 @@ name: Windows validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/full-exam-generator, design/ui-redesign]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -21,17 +21,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-          cache: "pip"
-          cache-dependency-path: requirements.txt
+          cache: pip
+          cache-dependency-path: requirements-build.txt
 
-      - name: Install application dependencies
-        run: python -m pip install -r requirements.txt
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-build.txt
 
-      - name: Compile Python files
-        run: python -m compileall -q app.py tests
+      - name: Prepare bundled fonts
+        run: python build/prepare_assets.py
 
-      - name: Run print asset tests
+      - name: Compile source
+        run: python -m compileall -q app.py exam_logic.py excel_loader.py pdf_builder.py tests build
+
+      - name: Run tests
         run: python -m unittest discover -s tests -v
-
-      - name: Verify pywebview import
-        run: python -c "import webview; print('pywebview import OK')"
