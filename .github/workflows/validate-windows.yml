@@ -2,7 +2,7 @@ name: Windows validation
 
 on:
   push:
-    branches: [main, feature/full-exam-generator]
+    branches: [main, feature/full-exam-generator, design/ui-redesign]
   pull_request:
     branches: [main]
   workflow_dispatch:

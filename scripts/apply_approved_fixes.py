@@ -341,8 +341,14 @@ def _question_marker(number: int) -> str:
     return value + "."
 
 
+def _question_label_width(number: int, font: str, size: float) -> float:
+    marker_width = pdfmetrics.stringWidth(_visual(_question_marker(number)), font, size)
+    breathing_room = max(5.0, size * 0.60)
+    return max(size * 1.8, marker_width + breathing_room)
+
+
 def _make_block(question: Question, index: int, column_width: float, font: str, bold_font: str, size: float, compact: bool) -> _QuestionBlock:
-    label_width = max(15.0, size * 1.8)
+    label_width = _question_label_width(index + 1, bold_font, size)
     body_width = column_width - label_width
     answer_size = size * 0.96
     parts = [question.question.strip()]
@@ -454,7 +460,7 @@ print(f"Prepared David Libre fonts and turquoise icon in {ASSETS}")
 def patch_tests():
     p=ROOT/"tests"/"test_pdf_builder.py"; s=p.read_text(encoding="utf-8")
     s=s.replace('from pdf_builder import build_exam_pdf',
-        'from pdf_builder import build_exam_pdf, _question_marker, _superscript_digits')
+        'from pdf_builder import build_exam_pdf, _question_marker, _superscript_digits, _question_label_width, _register_fonts')
     s=once(s,'class PdfBuilderTests(unittest.TestCase):\n',
 '''class PdfBuilderTests(unittest.TestCase):
     def test_question_labels_are_hebrew_letters(self):
@@ -465,6 +471,13 @@ def patch_tests():
 
     def test_internal_numbers_are_superscript(self):
         self.assertEqual(_superscript_digits("1 בשיירות 2 אין שיירות"), "¹ בשיירות ² אין שיירות")
+
+    def test_question_marker_spacing_scales_after_ten(self):
+        _regular_font, bold_font = _register_fonts()
+        self.assertGreater(
+            _question_label_width(11, bold_font, 10),
+            _question_label_width(1, bold_font, 10),
+        )
 
 ''',"PDF unit tests")
     p.write_text(s,encoding="utf-8")

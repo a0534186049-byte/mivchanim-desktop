@@ -16,20 +16,20 @@ from pdf_builder import build_exam_pdf
 
 
 APP_NAME = "מערכת מבחנים"
-BG = "#F3F8F7"
+BG = "#EAF3F6"
 PANEL = "#FFFFFF"
-NAVY = "#164E56"
-NAVY_LIGHT = "#1D6870"
-GOLD = "#279B9B"
-GOLD_PALE = "#DDF2EF"
-TEAL_DARK = "#164E56"
-TEAL = "#279B9B"
-TEAL_SOFT = "#70C5BE"
-MINT = "#DDF2EF"
-INK = "#263C3C"
-MUTED = "#637978"
-RED = "#B04B55"
-GREEN = "#2E7770"
+NAVY = "#075465"
+NAVY_LIGHT = "#11798A"
+GOLD = "#20B9C2"
+GOLD_PALE = "#D6F6F7"
+TEAL_DARK = "#075465"
+TEAL = "#16A6B1"
+TEAL_SOFT = "#68D2D5"
+MINT = "#DDF5F5"
+INK = "#1D3A43"
+MUTED = "#5B737A"
+RED = "#B04D5A"
+GREEN = "#287D78"
 FONT_NAME = "David Libre"
 
 
@@ -295,6 +295,46 @@ class RoundedButton(tk.Frame):
         if callable(self.command): self.command()
 
 
+class ScrollableFrame(tk.Frame):
+    """A vertically scrollable container for screens taller than the display."""
+
+    def __init__(self, master, *, bg=BG):
+        super().__init__(master, bg=bg, bd=0, highlightthickness=0)
+        self.canvas = tk.Canvas(self, bg=bg, bd=0, highlightthickness=0)
+        self.scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.scrollbar.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.inner = tk.Frame(self.canvas, bg=bg, bd=0, highlightthickness=0)
+        self.window_id = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", self._update_scroll_region, add="+")
+        self.canvas.bind("<Configure>", self._resize_inner, add="+")
+        self._wheel_binding = self.bind_all("<MouseWheel>", self._on_mousewheel, add="+")
+        self.bind("<Destroy>", self._cleanup, add="+")
+
+    def _update_scroll_region(self, _event=None):
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def _resize_inner(self, event):
+        self.canvas.itemconfigure(self.window_id, width=event.width)
+
+    def _on_mousewheel(self, event):
+        if not self.winfo_exists():
+            return
+        units = int(-event.delta / 120)
+        if units == 0 and event.delta:
+            units = -1 if event.delta > 0 else 1
+        if units:
+            self.canvas.yview_scroll(units, "units")
+
+    def _cleanup(self, event):
+        if event.widget is self:
+            try:
+                self.unbind_all("<MouseWheel>")
+            except tk.TclError:
+                pass
+
+
 def show_app_dialog(parent,title,message,kind="error"):
     accent={"error":RED,"warning":TEAL,"success":GREEN,"info":TEAL_DARK}.get(kind,TEAL_DARK)
     dialog=tk.Toplevel(parent); dialog.title(title); dialog.configure(bg=BG)
@@ -320,8 +360,12 @@ class ExamApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title(APP_NAME)
-        self.geometry("1100x820")
-        self.minsize(880, 680)
+        screen_width = self.winfo_screenwidth()
+        screen_height = self.winfo_screenheight()
+        initial_width = min(1100, max(760, screen_width - 80))
+        initial_height = min(820, max(560, screen_height - 100))
+        self.geometry(f"{initial_width}x{initial_height}")
+        self.minsize(min(initial_width, 760), min(initial_height, 560))
         self.configure(bg=BG)
         self.option_add("*Font", (FONT_NAME, 11))
         register_private_font()
@@ -388,9 +432,20 @@ class ExamApp(tk.Tk):
 
     def _show_editor(self) -> None:
         if hasattr(self, "main_frame"):
-            self.main_frame.destroy()
-        self.main_frame = tk.Frame(self, bg=BG)
-        self.main_frame.pack(fill="both", expand=True)
+            try:
+                if self.main_frame.winfo_exists():
+                    self.main_frame.destroy()
+            except tk.TclError:
+                pass
+        if hasattr(self, "editor_scroll"):
+            try:
+                if self.editor_scroll.winfo_exists():
+                    self.editor_scroll.destroy()
+            except tk.TclError:
+                pass
+        self.editor_scroll = ScrollableFrame(self, bg=BG)
+        self.editor_scroll.pack(fill="both", expand=True)
+        self.main_frame = self.editor_scroll.inner
 
         header = tk.Frame(self.main_frame, bg=NAVY, height=132)
         header.pack(fill="x")
@@ -420,9 +475,35 @@ class ExamApp(tk.Tk):
         self._label(file_inner, "מאגר השאלות", size=13, color=NAVY, bold=True).pack(side="right", padx=(0, 18))
         tk.Label(file_panel, textvariable=self.file_label_var, bg=PANEL, fg=MUTED, font=(FONT_NAME, 10), anchor="e", justify="right", wraplength=760).pack(fill="x", padx=20, pady=(0, 12))
 
-        form_panel = self._panel(content)
-        form_panel.pack(fill="both", expand=True)
-        tk.Label(form_panel, text="הגדרות המבחן", bg=PANEL, fg=NAVY, font=(FONT_NAME, 16, "bold"), anchor="e").pack(fill="x", padx=20, pady=(16, 10))
+        workspace = tk.Frame(content, bg=BG)
+        workspace.pack(fill="both", expand=True)
+        workspace.grid_columnconfigure(0, weight=1, uniform="workspace")
+        workspace.grid_columnconfigure(1, weight=1, uniform="workspace")
+        workspace.grid_rowconfigure(0, weight=1)
+
+        preview_panel = self._panel(workspace)
+        preview_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 9))
+        tk.Label(preview_panel, text="תצוגה מקדימה", bg=PANEL, fg=NAVY,
+                 font=(FONT_NAME, 16, "bold"), anchor="e").pack(fill="x", padx=20, pady=(16, 12))
+        preview_stage = tk.Frame(preview_panel, bg="#E4EFF1")
+        preview_stage.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+        preview_paper = tk.Frame(preview_stage, bg="#FFFFFF",
+                                 highlightbackground="#B9D6DB", highlightthickness=1)
+        preview_paper.place(relx=0.5, rely=0.5, relwidth=0.80, relheight=0.86, anchor="center")
+        tk.Label(preview_paper, text="בס״ד", bg="#FFFFFF", fg=INK,
+                 font=(FONT_NAME, 10), anchor="e").pack(fill="x", padx=20, pady=(20, 10))
+        tk.Label(preview_paper, text="מערכת מבחנים", bg="#FFFFFF", fg=NAVY,
+                 font=(FONT_NAME, 23, "bold")).pack(pady=(24, 8))
+        tk.Frame(preview_paper, bg=TEAL, height=2).pack(fill="x", padx=28, pady=12)
+        tk.Label(preview_paper, text="התצוגה המקדימה תופיע כאן",
+                 bg="#FFFFFF", fg=INK, font=(FONT_NAME, 14, "bold")).pack(pady=(25, 8))
+        tk.Label(preview_paper, text="לאחר יצירת המבחן יוצגו כאן\nדפי המבחן כפי שיודפסו.",
+                 bg="#FFFFFF", fg=MUTED, font=(FONT_NAME, 11),
+                 justify="center").pack(expand=True, padx=18, pady=(0, 28))
+
+        form_panel = self._panel(workspace)
+        form_panel.grid(row=0, column=1, sticky="nsew", padx=(9, 0))
+        tk.Label(form_panel, text="פרטי המבחן", bg=PANEL, fg=NAVY, font=(FONT_NAME, 16, "bold"), anchor="e").pack(fill="x", padx=20, pady=(16, 10))
 
         form = tk.Frame(form_panel, bg=PANEL)
         form.pack(fill="both", expand=True, padx=20, pady=(0, 10))
@@ -605,8 +686,18 @@ class ExamApp(tk.Tk):
             )
 
     def _show_preview(self) -> None:
-        if self.main_frame.winfo_exists():
-            self.main_frame.destroy()
+        if hasattr(self, "main_frame"):
+            try:
+                if self.main_frame.winfo_exists():
+                    self.main_frame.destroy()
+            except tk.TclError:
+                pass
+        if hasattr(self, "editor_scroll"):
+            try:
+                if self.editor_scroll.winfo_exists():
+                    self.editor_scroll.destroy()
+            except tk.TclError:
+                pass
         self.main_frame = tk.Frame(self, bg=BG)
         self.main_frame.pack(fill="both", expand=True)
 
