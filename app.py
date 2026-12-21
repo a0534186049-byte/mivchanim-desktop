@@ -470,7 +470,9 @@ def show_app_dialog(parent,title,message,kind="error"):
     accent={"error":RED,"warning":TEAL,"success":GREEN,"info":TEAL_DARK}.get(kind,TEAL_DARK)
     dialog=tk.Toplevel(parent); dialog.title(title); dialog.configure(bg=BG)
     dialog.transient(parent); dialog.resizable(False,False)
-    width,height=450,230
+    width = min(520, max(400, parent.winfo_width()-60))
+    estimated_lines = max(2, sum(max(1, (len(line)+58)//59) for line in str(message).splitlines()))
+    height = min(520, max(190, 145 + estimated_lines*25))
     x=parent.winfo_rootx()+max(20,(parent.winfo_width()-width)//2)
     y=parent.winfo_rooty()+max(20,(parent.winfo_height()-height)//2)
     dialog.geometry(f"{width}x{height}+{x}+{y}")
@@ -483,6 +485,7 @@ def show_app_dialog(parent,title,message,kind="error"):
     actions=tk.Frame(card,bg="#FFFFFF"); actions.pack(fill="x",padx=20,pady=(6,16))
     RoundedButton(actions,text="אישור",command=dialog.destroy,variant="accent",width=92).pack(side="left")
     dialog.bind("<Escape>",lambda _e:dialog.destroy())
+    dialog.bind("<Return>",lambda _e:dialog.destroy())
     dialog.protocol("WM_DELETE_WINDOW",dialog.destroy)
     dialog.grab_set(); dialog.focus_force(); parent.wait_window(dialog)
 
