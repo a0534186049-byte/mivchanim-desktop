@@ -31,35 +31,11 @@ jobs:
       - name: Install build dependencies
         run: python -m pip install -r requirements-build.txt
 
-      - name: Apply approved UI and PDF corrections
-        if: github.ref == 'refs/heads/feature/full-exam-generator' || github.ref == 'refs/heads/design/ui-redesign'
-        run: python scripts/apply_approved_fixes.py
-
       - name: Prepare bundled fonts and application icon
         run: python build/prepare_assets.py
 
-      - name: Commit readable source and bundled font assets
-        if: github.ref == 'refs/heads/feature/full-exam-generator' || github.ref == 'refs/heads/design/ui-redesign'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git diff --cached --quiet
-          $hasChanges = $LASTEXITCODE -ne 0
-          if ($hasChanges) {
-            git commit -m "feat: apply approved turquoise UI and PDF corrections [skip ci]"
-            if ($LASTEXITCODE -ne 0) { throw "Unable to commit the approved source changes." }
-            git -c http.extraheader="AUTHORIZATION: bearer $env:GH_TOKEN" push origin "HEAD:$env:GITHUB_REF_NAME"
-            if ($LASTEXITCODE -ne 0) { throw "Unable to push the approved source changes." }
-          } else {
-            Write-Host "No source changes to commit."
-          }
-
       - name: Compile Python source
-        run: python -m compileall -q app.py exam_logic.py excel_loader.py pdf_builder.py tests build scripts
+        run: python -m compileall -q app.py exam_logic.py excel_loader.py pdf_builder.py tests build
 
       - name: Run automated tests
         run: python -m unittest discover -s tests -v
