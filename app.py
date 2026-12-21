@@ -502,6 +502,11 @@ class ExamApp(tk.Tk):
         self.title(APP_NAME)
         self.geometry("1366x768")
         self.minsize(1000, 600)
+        if sys.platform == "win32":
+            try:
+                self.state("zoomed")
+            except tk.TclError:
+                pass
         self.configure(bg=BG)
         self.option_add("*Font", (FONT_NAME, 10))
         register_private_font()
