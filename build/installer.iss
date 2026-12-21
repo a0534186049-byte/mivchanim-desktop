@@ -1,5 +1,9 @@
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #if GetEnv("MIVCHANIM_APP_VERSION") != ""
+    #define AppVersion GetEnv("MIVCHANIM_APP_VERSION")
+  #else
+    #define AppVersion "1.0.0"
+  #endif
 #endif
 #define AppName "מערכת מבחנים"
 
