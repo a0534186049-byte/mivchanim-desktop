@@ -67,9 +67,9 @@ jobs:
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
           if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found: $compiler" }
           $appVersion = "1.0.$env:GITHUB_RUN_NUMBER"
-          $versionArgument = '/DAppVersion="' + $appVersion + '"'
+          $env:MIVCHANIM_APP_VERSION = $appVersion
           Write-Host "Building upgrade-compatible installer version $appVersion"
-          & $compiler $versionArgument /Qp build\installer.iss
+          & $compiler /Qp build\installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
           $installer = Get-Item 'dist\installer\Mivchanim-Setup.exe'
           if ($installer.Length -lt 1MB) { throw "Installer is unexpectedly small: $($installer.Length) bytes" }
