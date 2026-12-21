@@ -74,8 +74,9 @@ jobs:
           $installer = Get-Item 'dist\installer\Mivchanim-Setup.exe'
           if ($installer.Length -lt 1MB) { throw "Installer is unexpectedly small: $($installer.Length) bytes" }
           $expectedFileVersion = "$appVersion.0"
-          if ($installer.VersionInfo.FileVersion -ne $expectedFileVersion) {
-            throw "Installer version mismatch. Expected $expectedFileVersion, got $($installer.VersionInfo.FileVersion)"
+          $actualFileVersion = $installer.VersionInfo.FileVersion.Trim()
+          if ($actualFileVersion -ne $expectedFileVersion) {
+            throw "Installer version mismatch. Expected $expectedFileVersion, got '$actualFileVersion'"
           }
           Write-Host "Installer created: $($installer.FullName)"
           Write-Host "Installer size: $([math]::Round($installer.Length / 1MB, 2)) MB"
