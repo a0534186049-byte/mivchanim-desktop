@@ -489,6 +489,11 @@ def show_app_dialog(parent,title,message,kind="error"):
 
 class ExamApp(tk.Tk):
     def __init__(self) -> None:
+        if sys.platform == "win32":
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            except Exception:
+                pass
         super().__init__()
         self.title(APP_NAME)
         self.geometry("1366x768")
@@ -686,6 +691,8 @@ class ExamApp(tk.Tk):
             reverse = {item[1]: item[0] for item in choices}
             shown = tk.StringVar(value=reverse.get(variable.get(), choices[0][0] if choices else "בחר..."))
             combo = RoundedCombo(frame, textvariable=shown, values=list(labels), state=state, width=35)
+            combo._label_to_value = labels
+            combo._value_to_label = reverse
             combo.bind("<<ComboboxSelected>>", lambda _e, m=variable, v=shown, mp=labels: m.set(mp.get(v.get(), "")), add="+")
             combo.add_variable_trace(variable, lambda *_a, m=variable, v=shown, mp=reverse:
                                      v.set(mp.get(m.get(), choices[0][0] if choices else "")))
@@ -719,6 +726,7 @@ class ExamApp(tk.Tk):
                      self.total_var, self.gapat_var, self.paper_var)
         for variable in variables:
             variable.trace_add("write", self._selection_changed)
+        self.mode_var.trace_add("write", self._mode_changed)
 
     def _selection_changed(self, *_args) -> None:
         self.current_result = None
@@ -809,7 +817,13 @@ class ExamApp(tk.Tk):
             if isinstance(widget, RoundedCombo):
                 for variable, _trace in getattr(widget, "_extra_traces", []):
                     if variable is self.category_var:
-                        widget.configure_values(["בחר מסכת"] + self.categories)
+                        labels = getattr(widget, "_label_to_value", {})
+                        reverse = getattr(widget, "_value_to_label", {})
+                        labels.clear(); labels.update({"בחר מסכת": ""})
+                        labels.update({name: name for name in self.categories})
+                        reverse.clear(); reverse.update({"": "בחר מסכת"})
+                        reverse.update({name: name for name in self.categories})
+                        widget.configure_values(list(labels))
 
     def _mode_changed(self, _event=None) -> None:
         mode = self.mode_var.get()
