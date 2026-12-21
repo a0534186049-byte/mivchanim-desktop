@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from exam_logic import ExamResult, Question
 from pdf_builder import (
@@ -96,6 +97,48 @@ class PdfBuilderTests(unittest.TestCase):
         data = build_exam_pdf(result)
         self.assertTrue(data.startswith(b"%PDF-"))
         self.assertGreater(len(data), 1000)
+
+    def test_question_text_stays_above_bottom_margin_for_a4_and_a5(self):
+        original_draw_on = RTLTextFlowable.drawOn
+        for paper, margin_bottom in (("a4", 35), ("a5", 25)):
+            for question_count in (20, 60, 150):
+                questions = tuple(
+                    Question(
+                        "בבא מציעא",
+                        "",
+                        1,
+                        f"שאלה קצרה מספר {index + 1}",
+                        ("תשובה ראשונה", "תשובה שנייה", "תשובה שלישית", ""),
+                        "rashi",
+                        2,
+                    )
+                    for index in range(question_count)
+                )
+                result = ExamResult(
+                    "בבא מציעא",
+                    "rashi",
+                    "בדיקת שוליים",
+                    "",
+                    questions,
+                    paper,
+                )
+                drawn_y = []
+
+                def track_draw_on(flowable, pdf_canvas, x, y, _sW=0):
+                    drawn_y.append(y)
+                    return original_draw_on(flowable, pdf_canvas, x, y, _sW)
+
+                with patch.object(RTLTextFlowable, "drawOn", new=track_draw_on):
+                    data = build_exam_pdf(result)
+
+                self.assertTrue(data.startswith(b"%PDF-"))
+                self.assertTrue(drawn_y)
+                self.assertGreaterEqual(
+                    min(drawn_y),
+                    margin_bottom,
+                    f"{paper} with {question_count} questions crossed the {margin_bottom}pt bottom margin; "
+                    f"lowest text position was {min(drawn_y):.2f}pt.",
+                )
 
     def test_pdf_can_be_created_when_an_answer_slot_is_blank(self):
         question = Question("בבא מציעא", "יח.", 18, "שאלה", ("תשובה א", "", "תשובה ג", ""), "rashi", 2)
