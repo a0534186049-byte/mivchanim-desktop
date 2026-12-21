@@ -1,9 +1,11 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from exam_logic import ExamResult, Question
 from pdf_builder import (
     build_exam_pdf,
+    _draw_blocks,
+    _PlacedBlock,
     _font_scale,
     _question_marker,
     _question_label_width,
@@ -80,6 +82,50 @@ class PdfBuilderTests(unittest.TestCase):
         self.assertEqual(block.question_para.logical_text, question_text)
         self.assertEqual(block.answers[0][1].logical_text, answer_text)
         self.assertEqual(block.answers[1][1].logical_text, "2. יחזיר?")
+
+    def test_answer_number_aligns_with_question_text_start(self):
+        question = Question(
+            "בבא מציעא",
+            "",
+            18,
+            "שאלה לדוגמה עם נוסח",
+            ("תשובה לדוגמה עם נוסח ארוך", "", "", ""),
+            "rashi",
+            2,
+        )
+        regular_font, bold_font = _register_fonts()
+        block = _make_block(
+            question, 0, 251, regular_font, bold_font, 10, compact=True
+        )
+
+        # The answer paragraph must leave room to the right for its number.
+        self.assertLess(block.answers[0][1].width, block.question_para.width)
+
+        page_width = 600
+        margin_x = 40
+        right_edge = page_width - margin_x
+        expected_number_right_edge = right_edge - block.question_label_width
+
+        with patch("pdf_builder._draw_answer_marker") as draw_marker:
+            with patch.object(RTLTextFlowable, "drawOn"):
+                _draw_blocks(
+                    Mock(),
+                    [[_PlacedBlock(block, 0, 0)], []],
+                    page_width=page_width,
+                    page_height=800,
+                    margin_x=margin_x,
+                    margin_bottom=25,
+                    first_page=True,
+                    content_top=700,
+                )
+
+        self.assertEqual(draw_marker.call_count, 1)
+        actual_number_right_edge = draw_marker.call_args.args[2]
+        self.assertAlmostEqual(
+            actual_number_right_edge,
+            expected_number_right_edge,
+            places=4,
+        )
 
     def test_logical_text_is_wrapped_before_visual_reordering(self):
         original = "שאלה ארוכה עם מספר 1 ולאחריו עוד מילים"
