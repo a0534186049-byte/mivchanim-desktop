@@ -17,16 +17,16 @@ from exam_logic import format_hebrew_gematria
 
 
 APP_NAME = "מערכת מבחנים"
-BG = "#F3F8F7"
+BG = "#F4F8F8"
 PANEL = "#FFFFFF"
-NAVY = "#164E56"
-NAVY_LIGHT = "#1D6870"
-GOLD = "#279B9B"
-GOLD_PALE = "#DDF2EF"
-TEAL_DARK = "#164E56"
-TEAL = "#279B9B"
+NAVY = "#0F4C5C"
+NAVY_LIGHT = "#1F9A9A"
+GOLD = "#C5A467"
+GOLD_PALE = "#F4E8C9"
+TEAL_DARK = "#0F4C5C"
+TEAL = "#1F9A9A"
 TEAL_SOFT = "#70C5BE"
-MINT = "#DDF2EF"
+MINT = "#E4F2F0"
 INK = "#263C3C"
 MUTED = "#637978"
 RED = "#B04B55"
@@ -440,7 +440,7 @@ class ScrollableFrame(tk.Frame):
         self.window_id = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", self._update_scroll_region, add="+")
         self.canvas.bind("<Configure>", self._resize_inner, add="+")
-        self._wheel_binding = self.bind_all("<MouseWheel>", self._on_mousewheel, add="+")
+        self.canvas.bind("<MouseWheel>", self._on_mousewheel, add="+")
         self.bind("<Destroy>", self._cleanup, add="+")
 
     def _update_scroll_region(self, _event=None):
@@ -461,7 +461,7 @@ class ScrollableFrame(tk.Frame):
     def _cleanup(self, event):
         if event.widget is self:
             try:
-                self.unbind_all("<MouseWheel>")
+                self.canvas.unbind("<MouseWheel>")
             except tk.TclError:
                 pass
 
