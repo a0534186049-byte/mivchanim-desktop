@@ -2,6 +2,7 @@ name: Build Windows installer
 
 on:
   push:
+    # main publishes the stable installer; feature publishes the testing installer.
     branches:
       - main
       - feature/full-exam-generator
