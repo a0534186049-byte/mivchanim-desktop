@@ -586,7 +586,7 @@ class ExamApp(tk.Tk):
         self.print_button.pack(side="right", padx=4)
         self.save_button = RoundedButton(toolbar, text="שמור PDF", command=self._save_pdf, variant="light", width=105)
         self.save_button.pack(side="right", padx=4)
-        self.regenerate_button = RoundedButton(toolbar, text="הגרל מחדש", command=self._generate, variant="light", width=110)
+        self.regenerate_button = RoundedButton(toolbar, text="הגרל מחדש", command=self._regenerate, variant="light", width=110)
         self.regenerate_button.pack(side="right", padx=4)
         self.printer_combo = RoundedCombo(toolbar, textvariable=self.printer_var,
                                           values=self.printers, state="readonly", width=25)
@@ -864,6 +864,10 @@ class ExamApp(tk.Tk):
             self._schedule_preview_render()
         except Exception as exc:
             self.status_var.set(f"לא ניתן לעדכן תצוגה מקדימה: {exc}")
+
+    def _regenerate(self) -> None:
+        if getattr(self, "_actions_enabled", False):
+            self._generate()
 
     def _generate(self) -> None:
         if not self.questions or not self.excel_path:
