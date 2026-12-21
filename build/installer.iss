@@ -1,12 +1,20 @@
-#define AppVersion "1.0.0"
+#ifndef AppVersion
+  #define AppVersion "1.0.0"
+#endif
 #define AppName "מערכת מבחנים"
 
 [Setup]
 AppId={{A2E9E3D7-6BA1-4E94-9F8B-1C3D6E7A4B52}
 AppName={#AppName}
 AppVersion={#AppVersion}
+AppVerName={#AppName}
+UninstallDisplayName={#AppName}
 AppPublisher=מערכת מבחנים
 DefaultDirName={localappdata}\Programs\Mivchanim
+; Keep the same installation identity and reuse the existing folder on every upgrade.
+; Do not change AppId: it is the stable Inno Setup identity for this installed application.
+UsePreviousAppDir=yes
+DisableDirPage=auto
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
