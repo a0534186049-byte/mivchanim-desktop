@@ -25,6 +25,9 @@ from reportlab.platypus import Flowable
 from exam_logic import ExamResult, Question, format_hebrew_gematria, number_to_gematria
 
 
+BLOCK_GAP = 1.5
+
+
 @dataclass(slots=True)
 class _QuestionBlock:
     question: Question
@@ -238,6 +241,7 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
     if answers:
         total_height += sum(max(para.height, label_height) for _, para in answers)
         total_height += answer_gap * (len(answers)-1)
+    total_height += BLOCK_GAP
     return _QuestionBlock(question,index,_question_marker(index+1),q_para,answers,
         question_height,total_height,question_gap,answer_gap,size,answer_size)
 
@@ -310,7 +314,7 @@ def _draw_header(pdf: canvas.Canvas, result: ExamResult, page_width: float, page
     # Do not reserve a blank subtitle line when no page range was selected.
     return title_y - 18
 
-def _draw_blocks(pdf: canvas.Canvas, page_columns: list[list[_PlacedBlock]], *, page_width: float, page_height: float, margin_x: float, margin_bottom: float, first_page: bool, content_top: float, gap: float) -> None:
+def _draw_blocks(pdf: canvas.Canvas, page_columns: list[list[_PlacedBlock]], *, page_width: float, page_height: float, margin_x: float, margin_bottom: float, first_page: bool, content_top: float) -> None:
     gutter = 18
     column_width = (page_width - 2 * margin_x - gutter) / 2
     x_positions = [page_width - margin_x - column_width, margin_x]
@@ -343,7 +347,7 @@ def _draw_blocks(pdf: canvas.Canvas, page_columns: list[list[_PlacedBlock]], *, 
                 cursor -= line_height
                 if answer_index < len(block.answers) - 1:
                     cursor -= block.answer_gap
-            cursor -= gap
+            cursor -= BLOCK_GAP
 
 def _font_scale(paper: str) -> float:
     return 0.90 if paper == "a5" else 1.0
@@ -415,7 +419,6 @@ def build_exam_pdf(result: ExamResult) -> bytes:
             margin_bottom=margin_bottom,
             first_page=(page_index == 0),
             content_top=content_top,
-            gap=1.5,
         )
         pdf.showPage()
     pdf.save()
