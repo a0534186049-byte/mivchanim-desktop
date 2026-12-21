@@ -41,6 +41,7 @@ class _QuestionBlock:
     answer_gap: float
     font_size: float
     answer_size: float
+    question_label_width: float
 
 
 @dataclass(slots=True)
@@ -223,6 +224,16 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
     _, body_height = q_para.wrap(body_width, 10000)
     question_height = max(body_height, size * 1.30)
 
+    # Reserve room for the answer number and punctuation directly to the
+    # left of the question text's starting edge.
+    answer_marker_width = (
+        max(pdfmetrics.stringWidth(str(number), font, answer_size) for number in range(1, 5))
+        + pdfmetrics.stringWidth(".", font, answer_size)
+        + 0.8
+    )
+    answer_text_gap = max(3.0, answer_size * 0.25)
+    answer_body_width = max(1.0, body_width - answer_marker_width - answer_text_gap)
+
     answers: list[tuple[str, RTLTextFlowable]] = []
     for number, answer in enumerate(question.answers, start=1):
         if not answer.strip():
@@ -231,7 +242,7 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
         answer_text = answer
         para = _paragraph(answer_text, font=font, size=answer_size,
             leading=answer_size * (1.24 if compact else 1.36))
-        para.wrap(body_width, 10000)
+        para.wrap(answer_body_width, 10000)
         answers.append((str(number), para))
 
     question_gap = size * (0.55 if compact else 0.95)
@@ -243,7 +254,7 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
         total_height += answer_gap * (len(answers)-1)
     total_height += BLOCK_GAP
     return _QuestionBlock(question,index,_question_marker(index+1),q_para,answers,
-        question_height,total_height,question_gap,answer_gap,size,answer_size)
+        question_height,total_height,question_gap,answer_gap,size,answer_size,label_width)
 
 def _fit_one_page(blocks: list[_QuestionBlock], column_height: float) -> bool:
     column = 0
@@ -338,7 +349,7 @@ def _draw_blocks(pdf: canvas.Canvas, page_columns: list[list[_PlacedBlock]], *, 
                 _draw_answer_marker(
                     pdf,
                     number,
-                    right_edge - 1,
+                    right_edge - block.question_label_width,
                     cursor - block.answer_size * 0.93,
                     "MivchanimHebrew",
                     block.answer_size,
