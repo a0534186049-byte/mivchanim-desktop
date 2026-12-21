@@ -492,6 +492,7 @@ class ExamApp(tk.Tk):
         if sys.platform == "win32":
             try:
                 ctypes.windll.shcore.SetProcessDpiAwareness(1)
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Mivchanim.App")
             except Exception:
                 pass
         super().__init__()
@@ -632,7 +633,7 @@ class ExamApp(tk.Tk):
             from art import make_header
             from PIL import ImageTk
             width = max(600, self.header.winfo_width())
-            image = make_header(width, 200)
+            image = make_header(width, 100)
             self._header_photo = ImageTk.PhotoImage(image)
             self.header.delete("all")
             self.header.create_image(0, 0, image=self._header_photo, anchor="nw")
@@ -673,7 +674,7 @@ class ExamApp(tk.Tk):
         self.rashi_total_frame = self._field_entry(body, "כמות שאלות במבחן רש״י", self.rashi_total_var)
         self.total_frame = self._field_entry(body, "כמות שאלות כוללת במבחן גפ״ת", self.total_var)
         self.gapat_frame = self._field_entry(body, "מתוכן — כמות שאלות גפ״ת", self.gapat_var)
-        self._field_combo(body, "גודל דף להדפסה", self.paper_var,
+        self.paper_frame = self._field_combo(body, "גודל דף להדפסה", self.paper_var,
                           [("A4", "a4"), ("A5 — חוברת", "a5")], values_are_pairs=True)
         RoundedButton(body, text="צור מבחן", command=self._generate, variant="primary", width=150).pack(
             fill="x", pady=(12, 7))
@@ -830,12 +831,12 @@ class ExamApp(tk.Tk):
         if not hasattr(self, "rashi_total_frame"):
             return
         if mode == "rashi":
-            self.rashi_total_frame.pack(fill="x", pady=5)
+            self.rashi_total_frame.pack(fill="x", pady=5, before=self.paper_frame)
         else:
             self.rashi_total_frame.pack_forget()
         if mode == "gapat":
-            self.total_frame.pack(fill="x", pady=5)
-            self.gapat_frame.pack(fill="x", pady=5)
+            self.total_frame.pack(fill="x", pady=5, before=self.paper_frame)
+            self.gapat_frame.pack(fill="x", pady=5, before=self.paper_frame)
         else:
             self.total_frame.pack_forget()
             self.gapat_frame.pack_forget()
