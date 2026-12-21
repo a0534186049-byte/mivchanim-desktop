@@ -33,6 +33,15 @@ GREEN = "#2E7770"
 FONT_NAME = "David Libre"
 
 
+def _parse_integer_field(value: str, field_label: str, default: int) -> int:
+    text = str(value or "").strip()
+    if not text:
+        return default
+    if not text.isdecimal():
+        raise ExamInputError(f"בשדה {field_label} יש להזין מספרים בלבד.")
+    return int(text)
+
+
 def resource_path(relative: str) -> Path:
     root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
     return root / relative
@@ -208,6 +217,7 @@ class RoundedCombo(tk.Frame):
         super().__init__(master,bg=bg,bd=0,highlightthickness=0,height=40,width=max(180,width*8))
         self.pack_propagate(False)
         self.variable,self.values,self.state,self.popup=textvariable,list(values),state,None
+        self._extra_traces = []
         self.canvas=tk.Canvas(self,bg=bg,bd=0,highlightthickness=0,cursor="hand2")
         self.canvas.place(x=0,y=0,relwidth=1,relheight=1)
         self.label=tk.Label(self,textvariable=self.variable,bg="#FFFFFF",fg=INK,
@@ -219,47 +229,167 @@ class RoundedCombo(tk.Frame):
         for item in (self,self.canvas,self.label,self.arrow):
             item.bind("<Button-1>",self.open_popup,add="+")
         self.bind("<Configure>",self.redraw,add="+")
-        self.variable.trace_add("write",lambda *_:self.redraw())
+        self._trace = self.variable.trace_add("write",lambda *_:self.redraw())
+        self.bind("<Destroy>",self._on_destroy,add="+")
         self.redraw()
+
+    def add_variable_trace(self, variable, callback):
+        trace_id = variable.trace_add("write", callback)
+        self._extra_traces.append((variable, trace_id))
+        return trace_id
+
+    def _on_destroy(self,event):
+        if event.widget is not self:
+            return
+        traces = [(self.variable, self._trace), *self._extra_traces]
+        for variable, trace_id in traces:
+            if trace_id:
+                try:
+                    variable.trace_remove("write", trace_id)
+                except tk.TclError:
+                    pass
+        self._trace = None
+        self._extra_traces.clear()
+        self.close_popup()
+
     def configure_values(self,values):
         self.values=list(values)
         self.redraw()
+
     def redraw(self,_event=None):
         self.canvas.delete("combo")
         w,h=self.winfo_width(),self.winfo_height()
         if w>4 and h>4:
             self.canvas.create_polygon(_rounded_points(1,1,w-2,h-2,12),smooth=True,
                 splinesteps=20,fill="#FFFFFF",outline="#C8DEDA",tags="combo")
+
     def open_popup(self,_event=None):
-        if self.state=="disabled" or not self.values: return
-        if self.popup is not None and self.popup.winfo_exists(): self.popup.destroy()
-        popup=tk.Toplevel(self); self.popup=popup
-        popup.overrideredirect(True); popup.configure(bg=BG)
-        width=max(self.winfo_width(),210); height=min(260,max(44,len(self.values)*38+12))
-        popup.geometry(f"{width}x{height}+{self.winfo_rootx()}+{self.winfo_rooty()+self.winfo_height()+4}")
+        if self.state=="disabled" or not self.values:
+            return
+        if self.popup is not None:
+            self.close_popup()
+            return
+
+        popup=tk.Toplevel(self)
+        self.popup=popup
+        popup.overrideredirect(True)
+        popup.configure(bg=BG)
+
         card=RoundedPanel(popup,fill="#FFFFFF",outer_bg=BG,border="#B9D8D3",radius=13)
         card.pack(fill="both",expand=True)
-        inner=tk.Frame(card,bg="#FFFFFF"); inner.pack(fill="both",expand=True,padx=7,pady=7)
-        for value in self.values:
-            option=tk.Label(inner,text=value,bg="#FFFFFF",fg=INK,anchor="e",
-                font=(FONT_NAME,11),padx=10,pady=5,cursor="hand2")
-            option.pack(fill="x",pady=1)
-            option.bind("<Enter>",lambda e:e.widget.configure(bg=MINT))
-            option.bind("<Leave>",lambda e:e.widget.configure(bg="#FFFFFF"))
-            option.bind("<Button-1>",lambda _e,v=value:self.choose(v))
-        popup.bind("<Escape>",lambda _e:self.close_popup())
+        inner=tk.Frame(card,bg="#FFFFFF")
+        inner.pack(fill="both",expand=True,padx=7,pady=7)
+
+        row_count=min(len(self.values),8)
+        listbox=tk.Listbox(
+            inner,
+            height=row_count,
+            justify="right",
+            activestyle="none",
+            exportselection=False,
+            relief="flat",
+            borderwidth=0,
+            bg="#FFFFFF",
+            fg=INK,
+            selectbackground=MINT,
+            selectforeground=INK,
+            font=(FONT_NAME,11),
+        )
+        for index,value in enumerate(self.values):
+            listbox.insert(tk.END,value)
+            if value == self.variable.get():
+                listbox.selection_set(index)
+                listbox.activate(index)
+                listbox.see(index)
+
+        scrollbar=ttk.Scrollbar(inner,orient="vertical",command=listbox.yview)
+        listbox.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="left",fill="y")
+        listbox.pack(side="right",fill="both",expand=True)
+
+        def choose_clicked(event):
+            index=listbox.nearest(event.y)
+            if 0 <= index < len(self.values):
+                self.choose(self.values[index])
+            return "break"
+
+        def choose_active(_event=None):
+            selection=listbox.curselection()
+            index=selection[0] if selection else listbox.index(tk.ACTIVE)
+            if index != tk.NONE and 0 <= index < len(self.values):
+                self.choose(self.values[index])
+            return "break"
+
+        def scroll_popup(event):
+            units=int(-event.delta/120)
+            if units == 0 and event.delta:
+                units=-1 if event.delta > 0 else 1
+            if units:
+                listbox.yview_scroll(units,"units")
+            return "break"
+
+        def schedule_focus_check(_event=None):
+            try:
+                popup.after(1,lambda:self._close_popup_if_focus_left(popup))
+            except tk.TclError:
+                pass
+
+        listbox.bind("<ButtonRelease-1>",choose_clicked,add="+")
+        listbox.bind("<Return>",choose_active,add="+")
+        listbox.bind("<Escape>",lambda _e:(self.close_popup(),"break")[1],add="+")
+        listbox.bind("<MouseWheel>",scroll_popup,add="+")
+        scrollbar.bind("<MouseWheel>",scroll_popup,add="+")
+        popup.bind("<Escape>",lambda _e:(self.close_popup(),"break")[1],add="+")
+        popup.bind("<FocusOut>",schedule_focus_check,add="+")
+
+        popup.update_idletasks()
+        screen_width=popup.winfo_screenwidth()
+        screen_height=popup.winfo_screenheight()
+        width=min(max(self.winfo_width(),210),max(1,screen_width-16))
+        height=min(popup.winfo_reqheight(),max(1,screen_height-16))
+        x=max(8,min(self.winfo_rootx(),screen_width-width-8))
+        below_y=self.winfo_rooty()+self.winfo_height()+4
+        if below_y+height <= screen_height-8:
+            y=below_y
+        else:
+            y=max(8,self.winfo_rooty()-height-4)
+        if y+height > screen_height-8:
+            y=max(8,screen_height-height-8)
+        popup.geometry("%dx%d+%d+%d"%(width,height,x,y))
         popup.focus_force()
+        listbox.focus_set()
+
+    def _close_popup_if_focus_left(self,popup):
+        if self.popup is not popup:
+            return
+        try:
+            if not popup.winfo_exists():
+                self.popup=None
+                return
+            focused=popup.focus_get()
+            popup_path=str(popup)
+            if focused is None:
+                self.close_popup()
+                return
+            focused_path=str(focused)
+            if focused_path != popup_path and not focused_path.startswith(popup_path+"."):
+                self.close_popup()
+        except tk.TclError:
+            self.popup=None
+
     def choose(self,value):
         self.variable.set(value)
         self.event_generate("<<ComboboxSelected>>")
         self.close_popup()
-    def close_popup(self):
-        if self.popup is not None:
-            try:
-                if self.popup.winfo_exists(): self.popup.destroy()
-            except tk.TclError: pass
-        self.popup=None
 
+    def close_popup(self):
+        popup,self.popup=self.popup,None
+        if popup is not None:
+            try:
+                if popup.winfo_exists():
+                    popup.destroy()
+            except tk.TclError:
+                pass
 
 class RoundedButton(tk.Frame):
     STYLES={"primary":(TEAL_DARK,"#FFFFFF","#1D6870"),
@@ -376,6 +506,7 @@ class ExamApp(tk.Tk):
         self.pdf_bytes: bytes | None = None
         self.current_result: ExamResult | None = None
         self.preview_photos = []
+        self._preview_render_after_id = None
         self.settings = load_settings()
         self.printers, default_printer = get_installed_printers()
 
@@ -431,6 +562,7 @@ class ExamApp(tk.Tk):
         return RoundedEntry(parent, variable, width)
 
     def _show_editor(self) -> None:
+        self._cancel_preview_render()
         if hasattr(self, "main_frame"):
             try:
                 if self.main_frame.winfo_exists():
@@ -517,7 +649,7 @@ class ExamApp(tk.Tk):
                     shown.set(mapping[value])
             combo = RoundedCombo(frame, textvariable=display_var, values=list(label_to_value), state=state)
             combo.bind("<<ComboboxSelected>>", apply_selection, add="+")
-            variable.trace_add("write", sync_label)
+            combo.add_variable_trace(variable, sync_label)
         else:
             combo = RoundedCombo(frame, textvariable=variable, values=choices, state=state)
         combo.pack(fill="x")
@@ -633,10 +765,10 @@ class ExamApp(tk.Tk):
                 range1_to=self.range1_to_var.get(),
                 range2_from=self.range2_from_var.get(),
                 range2_to=self.range2_to_var.get(),
-                questions_per_page=int(self.qpp_var.get() or "1"),
-                rashi_total_questions=int(self.rashi_total_var.get() or "10"),
-                total_questions=int(self.total_var.get() or "5"),
-                gapat_questions=int(self.gapat_var.get() or "0"),
+                questions_per_page=_parse_integer_field(self.qpp_var.get(), "כמות שאלות לדף", 1),
+                rashi_total_questions=_parse_integer_field(self.rashi_total_var.get(), "כמות שאלות במבחן רש״י", 10),
+                total_questions=_parse_integer_field(self.total_var.get(), "כמות השאלות הכוללת בגפ״ת", 5),
+                gapat_questions=_parse_integer_field(self.gapat_var.get(), "כמות שאלות גפ״ת", 0),
                 paper=self.paper_var.get(),
                 rng=random.Random(),
             )
@@ -660,6 +792,7 @@ class ExamApp(tk.Tk):
             )
 
     def _show_preview(self) -> None:
+        self._cancel_preview_render()
         if hasattr(self, "main_frame"):
             try:
                 if self.main_frame.winfo_exists():
@@ -711,12 +844,28 @@ class ExamApp(tk.Tk):
         self.preview_window = self.preview_canvas.create_window((0, 0), window=self.preview_inner, anchor="n")
         self.preview_inner.bind("<Configure>", lambda _e: self.preview_canvas.configure(scrollregion=self.preview_canvas.bbox("all")))
         self.preview_photos = []
-        self.after(80, self._render_preview_pages)
+        self._preview_render_after_id = self.after(80, self._render_preview_pages)
 
     def _center_preview(self, event) -> None:
         self.preview_canvas.coords(self.preview_window, event.width // 2, 16)
 
+    def _cancel_preview_render(self) -> None:
+        after_id = self._preview_render_after_id
+        if after_id is None:
+            return
+        try:
+            self.after_cancel(after_id)
+        except tk.TclError:
+            pass
+        self._preview_render_after_id = None
+
     def _render_preview_pages(self) -> None:
+        self._preview_render_after_id = None
+        try:
+            if not self.winfo_exists() or not self.preview_inner.winfo_exists():
+                return
+        except (AttributeError, tk.TclError):
+            return
         try:
             import pypdfium2 as pdfium
             from PIL import ImageTk
