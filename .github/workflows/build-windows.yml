@@ -36,7 +36,7 @@ jobs:
         run: python build/prepare_assets.py
 
       - name: Compile Python source
-        run: python -m compileall -q app.py exam_logic.py excel_loader.py pdf_builder.py tests build
+        run: python -m compileall -q app.py exam_logic.py excel_loader.py pdf_builder.py word_builder.py tests build
 
       - name: Run automated tests
         run: python -m unittest discover -s tests -v
@@ -50,6 +50,7 @@ jobs:
             --add-data "assets;assets" `
             --collect-all pypdfium2 `
             --collect-all reportlab `
+            --collect-all docx `
             --collect-all openpyxl `
             --collect-all PIL `
             --hidden-import win32timezone `

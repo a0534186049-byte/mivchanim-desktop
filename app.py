@@ -13,6 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 from exam_logic import ExamInputError, ExamResult, generate_exam
 from excel_loader import ExcelLoadError, load_questions
 from pdf_builder import build_exam_pdf
+from word_builder import build_exam_docx
 
 
 APP_NAME = "מערכת מבחנים"
@@ -816,6 +817,7 @@ class ExamApp(tk.Tk):
         RoundedButton(actions, text="חזרה לעריכה", command=self._show_editor, variant="soft").pack(side="right", padx=4)
         RoundedButton(actions, text="הגרל מחדש", command=self._generate, variant="soft").pack(side="right", padx=4)
         RoundedButton(actions, text="שמור PDF", command=self._save_pdf, variant="accent").pack(side="right", padx=4)
+        RoundedButton(actions, text="שמור Word", command=self._save_word, variant="accent", width=116).pack(side="right", padx=4)
         RoundedButton(actions, text="הדפס", command=self._print, variant="primary").pack(side="right", padx=4)
         heading = tk.Frame(toolbar, bg=NAVY)
         heading.pack(side="right", padx=15, pady=17)
@@ -914,6 +916,42 @@ class ExamApp(tk.Tk):
             Path(path).write_bytes(self.pdf_bytes)
             self.status_var.set("המבחן נשמר בהצלחה.")
             show_app_dialog(self, "נשמר בהצלחה", f"קובץ ה־PDF נשמר בהצלחה:\n{path}", "success")
+        except Exception as exc:
+            show_app_dialog(self, "שגיאה בשמירה", f"לא ניתן לשמור את הקובץ.\n{exc}", "error")
+
+
+    @staticmethod
+    def _suggested_word_name(result: ExamResult) -> str:
+        name = result.title + ((" – " + result.subtitle) if result.subtitle else "")
+        name = re.sub(r'[\\/:*?"<>|]', "-", name).strip(" .-")
+        return (name or "מבחן") + ".docx"
+
+    def _save_word(self) -> None:
+        if not self.current_result:
+            show_app_dialog(self, "שמירת Word", "אין כרגע מבחן מוכן לשמירה.", "warning")
+            return
+
+        suggested = self._suggested_word_name(self.current_result)
+        try:
+            self.update_idletasks()
+            documents = Path.home() / "Documents"
+            initial_dir = documents if documents.is_dir() else Path.home()
+            path = filedialog.asksaveasfilename(
+                parent=self,
+                title="שמירת מבחן כ־Word",
+                defaultextension=".docx",
+                initialdir=str(initial_dir),
+                initialfile=suggested,
+                filetypes=[("מסמך Word", "*.docx")],
+                confirmoverwrite=True,
+            )
+            if not path:
+                return
+
+            word_bytes = build_exam_docx(self.current_result)
+            Path(path).write_bytes(word_bytes)
+            self.status_var.set("המבחן נשמר כקובץ Word בהצלחה.")
+            show_app_dialog(self, "נשמר בהצלחה", f"קובץ ה־Word נשמר בהצלחה:\n{path}", "success")
         except Exception as exc:
             show_app_dialog(self, "שגיאה בשמירה", f"לא ניתן לשמור את הקובץ.\n{exc}", "error")
 
