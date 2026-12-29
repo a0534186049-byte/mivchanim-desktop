@@ -56,7 +56,28 @@ class WordBuilderTests(unittest.TestCase):
         self.assertIsNotNone(columns)
         self.assertEqual(columns.get("{%s}num" % ns["w"]), "2")
         self.assertIsNotNone(section_properties.find("w:bidi", ns))
-        self.assertIn("<w:rtl", xml_bytes.decode("utf-8"))
+
+        paragraph_properties = root.find(".//w:pPr", ns)
+        paragraph_children = [child.tag for child in paragraph_properties]
+        self.assertLess(
+            paragraph_children.index("{%s}bidi" % ns["w"]),
+            paragraph_children.index("{%s}jc" % ns["w"]),
+        )
+
+        run_properties = root.find(".//w:rPr", ns)
+        run_children = [child.tag for child in run_properties]
+        self.assertLess(
+            run_children.index("{%s}szCs" % ns["w"]),
+            run_children.index("{%s}rtl" % ns["w"]),
+        )
+        self.assertLess(
+            run_children.index("{%s}rtl" % ns["w"]),
+            run_children.index("{%s}lang" % ns["w"]),
+        )
+        self.assertEqual(
+            run_properties.find("w:lang", ns).get("{%s}val" % ns["w"]),
+            "he-IL",
+        )
 
     def test_blank_answer_slots_keep_their_original_answer_numbers(self):
         data = build_exam_docx(self._result(answers=("", "תשובה שנייה", "", "תשובה רביעית")))

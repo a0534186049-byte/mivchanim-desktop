@@ -15,20 +15,38 @@ from exam_logic import ExamResult, format_hebrew_gematria, number_to_gematria
 FONT_NAME = "David Libre"
 
 
+def _insert_before_first(parent, element, successor_tags: tuple[str, ...]) -> None:
+    """Insert an OOXML property in schema order, before its first successor."""
+    successor_names = {qn(tag) for tag in successor_tags}
+    for index, child in enumerate(parent):
+        if child.tag in successor_names:
+            parent.insert(index, element)
+            return
+    parent.append(element)
+
+
 def _set_paragraph_rtl(paragraph, alignment: WD_ALIGN_PARAGRAPH = WD_ALIGN_PARAGRAPH.RIGHT) -> None:
     paragraph.alignment = alignment
     paragraph_properties = paragraph._p.get_or_add_pPr()
     bidi = paragraph_properties.find(qn("w:bidi"))
     if bidi is None:
         bidi = OxmlElement("w:bidi")
-        paragraph_properties.append(bidi)
+        # OOXML requires paragraph bidi before spacing, indentation and alignment.
+        _insert_before_first(
+            paragraph_properties,
+            bidi,
+            ("w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind",
+             "w:contextualSpacing", "w:mirrorIndents", "w:suppressOverlap",
+             "w:jc", "w:textDirection", "w:textAlignment", "w:textboxTightWrap",
+             "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr",
+             "w:pPrChange"),
+        )
     bidi.set(qn("w:val"), "1")
 
 
 def _format_run(run, *, size: float, bold: bool = False) -> None:
     run.font.name = FONT_NAME
     run.font.size = Pt(size)
-    run.bold = bold
 
     properties = run._element.get_or_add_rPr()
     fonts = properties.find(qn("w:rFonts"))
@@ -38,24 +56,58 @@ def _format_run(run, *, size: float, bold: bool = False) -> None:
     for attribute in ("ascii", "hAnsi", "cs", "eastAsia"):
         fonts.set(qn(f"w:{attribute}"), FONT_NAME)
 
+    if bold:
+        for tag in ("w:b", "w:bCs"):
+            prop = properties.find(qn(tag))
+            if prop is None:
+                prop = OxmlElement(tag)
+                _insert_before_first(
+                    properties,
+                    prop,
+                    ("w:i", "w:iCs", "w:caps", "w:smallCaps", "w:strike",
+                     "w:dstrike", "w:outline", "w:shadow", "w:emboss",
+                     "w:imprint", "w:noProof", "w:snapToGrid", "w:vanish",
+                     "w:webHidden", "w:color", "w:spacing", "w:w", "w:kern",
+                     "w:position", "w:sz", "w:szCs", "w:highlight", "w:u",
+                     "w:effect", "w:bdr", "w:shd", "w:fitText", "w:vertAlign",
+                     "w:rtl", "w:cs", "w:em", "w:lang", "w:eastAsianLayout",
+                     "w:specVanish", "w:oMath", "w:rPrChange"),
+                )
+            prop.set(qn("w:val"), "1")
+
     complex_size = properties.find(qn("w:szCs"))
     if complex_size is None:
         complex_size = OxmlElement("w:szCs")
-        properties.append(complex_size)
+        _insert_before_first(
+            properties,
+            complex_size,
+            ("w:highlight", "w:u", "w:effect", "w:bdr", "w:shd", "w:fitText",
+             "w:vertAlign", "w:rtl", "w:cs", "w:em", "w:lang",
+             "w:eastAsianLayout", "w:specVanish", "w:oMath", "w:rPrChange"),
+        )
     complex_size.set(qn("w:val"), str(round(size * 2)))
 
     rtl = properties.find(qn("w:rtl"))
     if rtl is None:
         rtl = OxmlElement("w:rtl")
-        properties.append(rtl)
+        _insert_before_first(
+            properties,
+            rtl,
+            ("w:cs", "w:em", "w:lang", "w:eastAsianLayout",
+             "w:specVanish", "w:oMath", "w:rPrChange"),
+        )
     rtl.set(qn("w:val"), "1")
 
-    if bold:
-        bold_complex = properties.find(qn("w:bCs"))
-        if bold_complex is None:
-            bold_complex = OxmlElement("w:bCs")
-            properties.append(bold_complex)
-        bold_complex.set(qn("w:val"), "1")
+    language = properties.find(qn("w:lang"))
+    if language is None:
+        language = OxmlElement("w:lang")
+        _insert_before_first(
+            properties,
+            language,
+            ("w:eastAsianLayout", "w:specVanish", "w:oMath", "w:rPrChange"),
+        )
+    language.set(qn("w:val"), "he-IL")
+    language.set(qn("w:bidi"), "he-IL")
 
 
 def _add_paragraph(
