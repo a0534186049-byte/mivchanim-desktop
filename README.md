@@ -39,3 +39,7 @@ GitHub Actions בונה את Mivchanim-Setup.exe באמצעות PyInstaller ו־
 - קובצי התוכנה מוחלפים בתיקיית ההתקנה; קובץ הנתונים של ההגדרות נשאר בתיקיית המשתמש של Windows: `%APPDATA%\מערכת מבחנים\settings.json`. קובץ ה־Excel המקורי נשאר במקומו.
 - חובה להשאיר את ערך `AppId` קבוע בכל גרסה עתידית. שינוי שלו יגרום למתקין להתייחס לגרסה כאל יישום נפרד.
 - מספר הגרסה של המתקין נבנה אוטומטית מתוך מספר הריצה של GitHub Actions.
+
+## Design A
+
+The Windows app uses the bundled Hebrew WebView interface in `web/`. The original app logic remains in `exam_logic.py`, `excel_loader.py`, and `pdf_builder.py`.
