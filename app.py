@@ -362,7 +362,7 @@ class Api:
 def main() -> None:
     api = Api()
     window = webview.create_window(
-        APP_NAME, url=resource_path("web/index.html").as_uri(), js_api=api,
+        APP_NAME, url=str(resource_path("web/index.html")), js_api=api,
         width=1480, height=920, min_size=(1100, 680), maximized=True,
         background_color=BG, text_select=False,
     )

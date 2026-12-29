@@ -40,4 +40,18 @@ from art import make_logo
 icon_path = ASSETS / "mivchanim.ico"
 sizes = [16, 24, 32, 48, 64, 128, 256]
 make_logo(256).save(icon_path, format="ICO", sizes=[(size, size) for size in sizes])
-print(f"Prepared local fonts and application icon in {ASSETS}")
+print(f"Prepared local fonts and application icon in {ASSETS}")# Generate the exact Windows application icon from the committed Design A PNG.
+# This runs only on the build machine; all resulting assets are bundled into the installer.
+logo_png = ASSETS / "logo.png"
+if not logo_png.is_file():
+    raise RuntimeError("Missing assets/logo.png; the original Design A logo must be committed.")
+
+icon_path = ASSETS / "mivchanim.ico"
+with Image.open(logo_png) as logo:
+    logo = logo.convert("RGBA")
+    logo.save(icon_path, format="ICO", sizes=[
+        (16, 16), (24, 24), (32, 32), (48, 48),
+        (64, 64), (128, 128), (256, 256),
+    ])
+
+print(f"Prepared local fonts and Design A application icon in {ASSETS}")
