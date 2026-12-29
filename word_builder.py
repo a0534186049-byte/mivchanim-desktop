@@ -89,6 +89,14 @@ def _set_two_columns(section) -> None:
     columns.set(qn("w:space"), "360")  # 18 pt between columns.
     columns.set(qn("w:equalWidth"), "1")
 
+    # Mark the whole section as right-to-left. Word then fills the right
+    # column first and continues into the left column, as expected in Hebrew.
+    section_bidi = section._sectPr.find(qn("w:bidi"))
+    if section_bidi is None:
+        section_bidi = OxmlElement("w:bidi")
+        section._sectPr.append(section_bidi)
+    section_bidi.set(qn("w:val"), "1")
+
 
 def _question_marker(number: int) -> str:
     value = number_to_gematria(number).replace("'", "׳").replace('"', "״")

@@ -46,10 +46,17 @@ class WordBuilderTests(unittest.TestCase):
         self.assertIn("1. תשובה ראשונה", content)
         self.assertNotIn("התשובה הנכונה", content)
 
-        xml = zipfile.ZipFile(BytesIO(data)).read("word/document.xml").decode("utf-8")
-        self.assertIn('w:num="2"', xml)
-        self.assertIn("<w:bidi", xml)
-        self.assertIn("<w:rtl", xml)
+        xml_bytes = zipfile.ZipFile(BytesIO(data)).read("word/document.xml")
+        from lxml import etree
+
+        root = etree.fromstring(xml_bytes)
+        ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+        section_properties = root.findall(".//w:sectPr", ns)[-1]
+        columns = section_properties.find("w:cols", ns)
+        self.assertIsNotNone(columns)
+        self.assertEqual(columns.get("{%s}num" % ns["w"]), "2")
+        self.assertIsNotNone(section_properties.find("w:bidi", ns))
+        self.assertIn("<w:rtl", xml_bytes.decode("utf-8"))
 
     def test_blank_answer_slots_keep_their_original_answer_numbers(self):
         data = build_exam_docx(self._result(answers=("", "תשובה שנייה", "", "תשובה רביעית")))
