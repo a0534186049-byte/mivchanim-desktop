@@ -1,26 +1,43 @@
 from pathlib import Path
 from urllib.request import urlopen
-from PIL import Image, ImageDraw, ImageFont
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
+WEB_FONTS = ROOT / "web" / "fonts"
 ASSETS.mkdir(exist_ok=True)
+WEB_FONTS.mkdir(parents=True, exist_ok=True)
 
-# Font download happens only during packaging; the TTF is embedded in the app.
-FONT_REVISION = "97b86ff6f36da243cc5de16185f9e82eebec2970"
-FONT_BASE = f"https://raw.githubusercontent.com/google/fonts/{FONT_REVISION}/ofl/davidlibre"
-for filename in ("DavidLibre-Regular.ttf", "DavidLibre-Bold.ttf", "OFL.txt"):
-    target = ASSETS / ("DavidLibre-OFL.txt" if filename == "OFL.txt" else filename)
-    if not target.is_file():
-        with urlopen(f"{FONT_BASE}/{filename}", timeout=45) as response:
-            target.write_bytes(response.read())
+def download_if_missing(target: Path, url: str) -> None:
+    if target.is_file() and target.stat().st_size > 1000:
+        return
+    print(f"Downloading bundled asset: {target.name}")
+    with urlopen(url, timeout=60) as response:
+        data = response.read()
+    if len(data) < 1000:
+        raise RuntimeError(f"Downloaded asset is unexpectedly small: {target}")
+    target.write_bytes(data)
 
-# Generate a transparent circular test-sheet icon from the original project artwork.
-import sys
+# Fonts are downloaded at build time and bundled locally; the app never uses a CDN.
+DAVID_REVISION = "97b86ff6f36da243cc5de16185f9e82eebec2970"
+DAVID_BASE = f"https://raw.githubusercontent.com/google/fonts/{DAVID_REVISION}/ofl/davidlibre"
+for filename, target_name in (
+    ("DavidLibre-Regular.ttf", "DavidLibre-Regular.ttf"),
+    ("DavidLibre-Bold.ttf", "DavidLibre-Bold.ttf"),
+    ("OFL.txt", "DavidLibre-OFL.txt"),
+):
+    download_if_missing(ASSETS / target_name, f"{DAVID_BASE}/{filename}")
+
+# Heebo is the Hebrew/Latin interface sans-serif, under SIL Open Font License 1.1.
+HEEBO_REVISION = "804ab16a8ff8ac0072e7c5ecc34e381b4a710177"
+HEEBO_BASE = f"https://raw.githubusercontent.com/google/fonts/{HEEBO_REVISION}/ofl/heebo"
+download_if_missing(WEB_FONTS / "Heebo[wght].ttf", f"{HEEBO_BASE}/Heebo%5Bwght%5D.ttf")
+download_if_missing(WEB_FONTS / "OFL-Heebo.txt", f"{HEEBO_BASE}/OFL.txt")
+
 sys.path.insert(0, str(ROOT))
 from art import make_logo
 
 icon_path = ASSETS / "mivchanim.ico"
 sizes = [16, 24, 32, 48, 64, 128, 256]
 make_logo(256).save(icon_path, format="ICO", sizes=[(size, size) for size in sizes])
-print(f"Prepared David Libre fonts and circular test-sheet icon in {ASSETS}")
+print(f"Prepared local fonts and application icon in {ASSETS}")

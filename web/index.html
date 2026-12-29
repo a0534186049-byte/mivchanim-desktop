@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#082A32">
+  <title>מבחנון</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hero">
+      <div class="hero-content">
+        <div class="brand">
+          <img class="brand-logo" src="img/logo.svg" alt="">
+          <div class="brand-copy">
+            <div class="siyada">בס״ד</div>
+            <h1>מבחנון</h1>
+            <p>בונים מבחן מתוך מאגר השאלות שלכם</p>
+          </div>
+        </div>
+        <div class="book-display" aria-hidden="true">
+          <div class="book-glow"></div>
+          <div class="book-placeholder"><img class="book-photo" src="img/book-reference.jpg" alt=""></div>
+        </div>
+      </div>
+      <div class="hero-goldline"></div>
+    </header>
+
+    <main class="workspace">
+      <section class="preview-card card">
+        <div class="card-heading preview-heading">
+          <div class="heading-title">
+            <span class="heading-icon"><svg viewBox="0 0 24 24"><path d="M7 3.8h7l4 4v12.4H7zM14 3.8v4h4M9.5 12h6M9.5 15.5h6"/></svg></span>
+            <div><h2>תצוגה מקדימה</h2><p>כך ייראה המבחן שייווצר</p></div>
+          </div>
+          <span class="live-indicator"><i></i> תצוגה חיה</span>
+        </div>
+        <div class="preview-toolbar">
+          <div class="toolbar-actions">
+            <button class="tool-button" id="print-button" type="button" disabled>
+              <svg viewBox="0 0 24 24"><path d="M7 8V3.8h10V8M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.2H7z"/></svg>הדפס
+            </button>
+            <button class="tool-button" id="save-button" type="button" disabled>
+              <svg viewBox="0 0 24 24"><path d="M5 3.8h12l3 3v13.4H4V3.8zM8 3.8v5h8v-5M8 20v-7h8v7"/></svg>שמור PDF
+            </button>
+            <button class="tool-button" id="regenerate-button" type="button" disabled>
+              <svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M5.2 9a7.2 7.2 0 0 1 12.1-2L20 12M4 12l2.7 5a7.2 7.2 0 0 0 12.1-2"/></svg>הגרל מחדש
+            </button>
+          </div>
+          <div class="printer-picker"><label>מדפסת</label><div class="dropdown compact" id="printer-dropdown"></div></div>
+        </div>
+        <div class="preview-scroll scroll-area" id="preview-scroll">
+          <div class="paper-stack" id="preview-pages" aria-live="polite"><div class="preview-loading">טוען תצוגה מקדימה…</div></div>
+        </div>
+      </section>
+
+      <aside class="form-card card">
+        <div class="card-heading">
+          <div class="heading-title">
+            <span class="heading-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16M8 3v4M16 10v4M10 17v4"/></svg></span>
+            <div><h2>פרטי המבחן</h2><p>מלאו את הפרטים ליצירת המבחן</p></div>
+          </div>
+          <span class="section-number">01</span>
+        </div>
+
+        <div class="form-scroll scroll-area" id="form-scroll">
+          <div class="form-content">
+            <section class="field-section file-section">
+              <div class="section-label"><span class="small-icon"><svg viewBox="0 0 24 24"><path d="M5 4h9l5 5v11H5zM14 4v5h5M8 13h8M8 16.5h6"/></svg></span><span>מאגר השאלות</span></div>
+              <div class="file-actions">
+                <button class="secondary-button" id="choose-file" type="button"><svg viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M4 15v5h16v-5"/></svg>בחר קובץ Excel</button>
+                <button class="secondary-button secondary-quiet" id="reload-file" type="button" disabled><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M5.2 9a7.2 7.2 0 0 1 12.1-2L20 12M4 12l2.7 5a7.2 7.2 0 0 0 12.1-2"/></svg>טען מחדש</button>
+              </div>
+              <div class="file-info"><span class="file-status-dot"></span><div class="file-text"><strong id="file-count">לא נטען מאגר שאלות</strong><span id="file-path">בחר קובץ Excel כדי להתחיל</span></div></div>
+            </section>
+
+            <div class="gold-divider"></div>
+
+            <section class="field-section">
+              <div class="section-label"><span class="small-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 9h16M4 13h10M4 17h10M18 14v6m-3-3h6"/></svg></span><span>בחירת פרטי המבחן</span></div>
+              <div class="form-field"><label>מסכת</label><div class="dropdown" id="category-dropdown"></div></div>
+              <div class="form-field"><label>סוג מבחן</label><div class="dropdown" id="mode-dropdown"></div></div>
+
+              <div class="range-panel">
+                <div class="range-title">טווח א׳ – מדף עד דף</div>
+                <div class="range-inputs">
+                  <label class="range-input"><span>מ־</span><input id="range1-from" type="text" placeholder="דף התחלה"></label>
+                  <label class="range-input"><span>עד</span><input id="range1-to" type="text" placeholder="דף סיום"></label>
+                </div>
+              </div>
+              <div class="range-panel range-optional">
+                <div class="range-title">טווח ב׳ – אופציונלי</div>
+                <div class="range-inputs">
+                  <label class="range-input"><span>מ־</span><input id="range2-from" type="text" placeholder="דף התחלה"></label>
+                  <label class="range-input"><span>עד</span><input id="range2-to" type="text" placeholder="דף סיום"></label>
+                </div>
+              </div>
+            </section>
+
+            <section class="field-section count-section" id="rashi-count-section" hidden>
+              <div class="form-field"><label for="rashi-total">כמות שאלות במבחן רש״י</label><input class="number-input" id="rashi-total" type="number" min="1" max="500" value="10"></div>
+            </section>
+            <section class="field-section count-section" id="gapat-count-section" hidden>
+              <div class="form-field"><label for="gapat-total">כמות שאלות כוללת במבחן גפ״ת</label><input class="number-input" id="gapat-total" type="number" min="1" max="500" value="5"></div>
+              <div class="form-field"><label for="gapat-count">מתוכן – כמות שאלות גפ״ת</label><input class="number-input" id="gapat-count" type="number" min="0" max="500" value="5"></div>
+            </section>
+
+            <div class="gold-divider"></div>
+            <section class="field-section paper-section">
+              <div class="section-label"><span class="small-icon"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17H6zM9 7h6M9 10.5h6M9 14h6"/></svg></span><span>גודל דף להדפסה</span></div>
+              <div class="segmented" role="group" aria-label="גודל דף">
+                <button class="segment active" type="button" data-paper="a4" aria-pressed="true">A4</button>
+                <button class="segment" type="button" data-paper="a5" aria-pressed="false">A5</button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div class="form-footer">
+          <button class="create-button" id="create-button" type="button">
+            <span class="create-icon"><svg viewBox="0 0 24 24"><path d="m13 2-2 8h7L8 22l2-9H4z"/></svg></span>
+            <span>צור מבחן</span><span class="button-shine"></span>
+          </button>
+          <div class="status-line" id="status-line" role="status">בחר קובץ Excel כדי להתחיל.</div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="app-footer">
+      <span>מבחנון</span><span class="footer-separator"></span><span>יצירת מבחנים מתוך מאגר שאלות Excel</span>
+      <span class="footer-version">עבודה מקומית · ללא חיבור לאינטרנט</span>
+    </footer>
+  </div>
+
+  <dialog class="message-dialog" id="app-dialog">
+    <div class="dialog-top"><span class="dialog-symbol" id="dialog-symbol">!</span><h2 id="dialog-title">הודעה</h2><button id="dialog-close" class="dialog-close" type="button" aria-label="סגור">×</button></div>
+    <div class="dialog-body" id="dialog-message"></div>
+    <div class="dialog-actions"><button class="secondary-button" id="dialog-ok" type="button">הבנתי</button></div>
+  </dialog>
+</body>
+</html>

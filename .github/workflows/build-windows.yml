@@ -2,7 +2,6 @@ name: Build Windows installer
 
 on:
   push:
-    # main publishes the stable installer; feature publishes the testing installer.
     branches:
       - main
       - feature/full-exam-generator
@@ -43,20 +42,25 @@ jobs:
 
       - name: Package application with PyInstaller
         shell: pwsh
-        run: |
-          python -m PyInstaller --noconfirm --clean --windowed --onedir `
-            --name Mivchanim `
-            --icon assets\mivchanim.ico `
-            --add-data "assets;assets" `
-            --collect-all pypdfium2 `
-            --collect-all reportlab `
-            --collect-all openpyxl `
-            --collect-all PIL `
-            --hidden-import win32timezone `
-            --hidden-import win32print `
-            --hidden-import win32gui `
-            --hidden-import win32ui `
-            app.py
+        run: >-
+          python -m PyInstaller --noconfirm --clean --windowed --onedir
+          --name Mivchanim
+          --icon assets\mivchanim.ico
+          --add-data "assets;assets"
+          --add-data "web;web"
+          --collect-all pypdfium2
+          --collect-all reportlab
+          --collect-all openpyxl
+          --collect-all PIL
+          --collect-all webview
+          --collect-all clr_loader
+          --hidden-import webview.platforms.edgechromium
+          --hidden-import clr
+          --hidden-import win32timezone
+          --hidden-import win32print
+          --hidden-import win32gui
+          --hidden-import win32ui
+          app.py
 
       - name: Install Inno Setup
         shell: pwsh
@@ -102,7 +106,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Unable to create the stable release.' }
           }
           gh release upload latest 'dist/installer/Mivchanim-Setup.exe' --repo $env:GITHUB_REPOSITORY --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the installer to the stable Release assets.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the stable installer to the Release assets.' }
           $assetNames = gh release view latest --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
           if ($LASTEXITCODE -ne 0 -or $assetNames -notcontains 'Mivchanim-Setup.exe') { throw 'Installer asset verification failed.' }
 
@@ -118,11 +122,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Unable to create the testing release.' }
           }
           gh release upload latest-testing 'dist/installer/Mivchanim-Setup.exe' --repo $env:GITHUB_REPOSITORY --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the installer to the testing Release assets.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the testing installer to the Release assets.' }
           $assetNames = gh release view latest-testing --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
           if ($LASTEXITCODE -ne 0 -or $assetNames -notcontains 'Mivchanim-Setup.exe') { throw 'Testing installer asset verification failed.' }
 
- 
       - name: Update design Release on design branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/design/ui-redesign'
         shell: pwsh
@@ -131,10 +134,10 @@ jobs:
         run: |
           gh release view latest-design --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create latest-design --repo $env:GITHUB_REPOSITORY --title 'מערכת מבחנים – עיצוב חדש' --notes 'גרסת העיצוב החדשה מהענף design/ui-redesign.' --target design/ui-redesign
-            if ($LASTEXITCODE -ne 0) { throw 'Unable to create the design Release.' }
+            gh release create latest-design --repo $env:GITHUB_REPOSITORY --title 'מבחנון – העיצוב החדש' --notes 'גרסת העיצוב החדשה של מבחנון. מיועדת לבדיקה.' --target design/ui-redesign
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to create the design release.' }
           }
           gh release upload latest-design 'dist/installer/Mivchanim-Setup.exe' --repo $env:GITHUB_REPOSITORY --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the installer to the design Release assets.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the design installer to the Release assets.' }
           $assetNames = gh release view latest-design --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
           if ($LASTEXITCODE -ne 0 -or $assetNames -notcontains 'Mivchanim-Setup.exe') { throw 'Design installer asset verification failed.' }
