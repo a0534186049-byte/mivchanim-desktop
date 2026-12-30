@@ -10,7 +10,7 @@ import sys
 
 import webview
 
-from app_utils import ExamApp, _parse_integer_field
+from app_utils import ExamApp, _add_pdf_terminal_periods, _parse_integer_field
 
 from exam_logic import ExamInputError, ExamResult, format_hebrew_gematria, generate_exam
 from excel_loader import ExcelLoadError, load_questions
@@ -288,7 +288,7 @@ class Api:
                 gapat_questions=_parse_integer_field(data.get("gapat_count", ""), "כמות שאלות גפ״ת", 0),
                 paper=paper, rng=random.Random(),
             )
-            pdf_bytes = build_exam_pdf(result)
+            pdf_bytes = build_exam_pdf(_add_pdf_terminal_periods(result))
             pages = self._render_pages(pdf_bytes)
             self.current_result = result
             self.pdf_bytes = pdf_bytes

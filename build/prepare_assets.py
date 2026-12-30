@@ -36,6 +36,19 @@ HEEBO_BASE = f"https://raw.githubusercontent.com/google/fonts/{HEEBO_REVISION}/o
 download_if_missing(WEB_FONTS / "Heebo[wght].ttf", f"{HEEBO_BASE}/Heebo%5Bwght%5D.ttf")
 download_if_missing(WEB_FONTS / "OFL-Heebo.txt", f"{HEEBO_BASE}/OFL.txt")
 
+# Convert the supplied transparent photo to a local PNG once at build time.
+book_source = ASSETS / "web" / "img" / "book-source.webp"
+book_png = ASSETS / "web" / "img" / "book.png"
+if not book_source.is_file():
+    raise RuntimeError("Missing assets/web/img/book-source.webp; the supplied transparent book image is required.")
+if not book_png.is_file():
+    with Image.open(book_source) as source:
+        image = source.convert("RGBA")
+        image.thumbnail((1210, 1210), Image.Resampling.LANCZOS)
+        image.save(book_png, format="PNG", optimize=True)
+if book_png.stat().st_size > 500_000:
+    print(f"Book image is {book_png.stat().st_size} bytes; retaining the full-color transparent PNG.")
+
 # Build both the executable and installer icons from the exact supplied Design A logo.
 logo_png = ASSETS / "logo.png"
 if not logo_png.is_file():
