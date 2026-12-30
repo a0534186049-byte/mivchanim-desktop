@@ -248,7 +248,7 @@
     }
     const opts = [{ label: "בחר מסכת…", value: "" }].concat((result.categories || []).map((name) => ({ label: name, value: name })));
     categoryDropdown.setOptions(opts);
-    const selected = result.selected_category || (result.categories || [])[0] || "";
+    const selected = result.selected_category || "";
     categoryDropdown.setValue(selected);
     data.category = selected;
     updateFileInfo(result);
@@ -321,7 +321,7 @@
   function initialize(state) {
     updateFileInfo(state);
     const categories = [{ label: "בחר מסכת…", value: "" }].concat((state.categories || []).map((name) => ({ label: name, value: name })));
-    const initialCategory = state.selected_category || (state.categories || [])[0] || "";
+    const initialCategory = state.selected_category || "";
     categoryDropdown = makeDropdown("category-dropdown", categories, "בחר מסכת…", initialCategory, (value) => {
       data.category = value;
       invalidateExam();
@@ -331,7 +331,7 @@
       { label: "בחר סוג מבחן…", value: "" },
       { label: "רש״י – גמרא ורש״י", value: "rashi" },
       { label: "גפ״ת – גמרא, רש״י ותוספות", value: "gapat" }
-    ], "בחר סוג מבחן…", "rashi", (value) => {
+    ], "בחר סוג מבחן…", "", (value) => {
       data.mode = value;
       updateCountsVisibility();
       invalidateExam();
@@ -343,7 +343,7 @@
     makeDropdown("printer-dropdown", printerChoices, "בחר מדפסת", defaultPrinter, (value) => { data.printer = value; }, true);
     data.printer = defaultPrinter || (printerChoices[0].value || "");
     data.category = initialCategory;
-    data.mode = "rashi";
+    data.mode = "";
     bindInputs();
     updateCountsVisibility();
     setStatus(state.status || "בחר קובץ Excel כדי להתחיל.");
