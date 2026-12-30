@@ -5,19 +5,19 @@ from exam_logic import ExamResult, Question
 
 
 class PdfTerminalPeriodTests(unittest.TestCase):
-    def test_pdf_copy_adds_period_to_question_and_all_answers(self):
+    def test_pdf_copy_adds_period_after_question_suffix_and_all_answers(self):
         source_question = Question(
             "בבא מציעא",
             "יח.",
             18,
             "מצא שטר? ",
             ("תשובה ראשונה:", "תשובה שנייה!", "", "תשובה רביעית."),
-            "rashi",
+            "gapat",
             2,
         )
         source_result = ExamResult(
             "בבא מציעא",
-            "rashi",
+            "gapat",
             "מבחן בבא מציעא",
             "",
             (source_question,),
@@ -26,13 +26,19 @@ class PdfTerminalPeriodTests(unittest.TestCase):
 
         pdf_result = _add_pdf_terminal_periods(source_result)
 
-        self.assertEqual(pdf_result.questions[0].question, "מצא שטר.")
+        self.assertEqual(
+            pdf_result.questions[0].question,
+            "מצא שטר [תוס׳] (י״ח.).",
+        )
+        self.assertEqual(pdf_result.questions[0].question_type, "rashi")
+        self.assertEqual(pdf_result.questions[0].page_text, "")
         self.assertEqual(
             pdf_result.questions[0].answers,
             ("תשובה ראשונה.", "תשובה שנייה.", "", "תשובה רביעית."),
         )
-        # The workbook-derived data remains unchanged.
         self.assertEqual(source_result.questions[0].question, "מצא שטר? ")
+        self.assertEqual(source_result.questions[0].question_type, "gapat")
+        self.assertEqual(source_result.questions[0].page_text, "יח.")
         self.assertEqual(
             source_result.questions[0].answers,
             ("תשובה ראשונה:", "תשובה שנייה!", "", "תשובה רביעית."),
@@ -40,7 +46,7 @@ class PdfTerminalPeriodTests(unittest.TestCase):
 
     def test_empty_question_and_answers_stay_empty(self):
         source = ExamResult(
-            "בבא מציעא", "rashi", "מבחן", "", 
+            "בבא מציעא", "rashi", "מבחן", "",
             (Question("בבא מציעא", "", 1, "", ("", "", "", ""), "rashi", 2),),
             "a5",
         )

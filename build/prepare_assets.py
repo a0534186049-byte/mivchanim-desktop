@@ -36,18 +36,15 @@ HEEBO_BASE = f"https://raw.githubusercontent.com/google/fonts/{HEEBO_REVISION}/o
 download_if_missing(WEB_FONTS / "Heebo[wght].ttf", f"{HEEBO_BASE}/Heebo%5Bwght%5D.ttf")
 download_if_missing(WEB_FONTS / "OFL-Heebo.txt", f"{HEEBO_BASE}/OFL.txt")
 
-# Convert the supplied transparent photo to a local PNG once at build time.
-book_source = ASSETS / "web" / "img" / "book-source.webp"
+# The exact transparent book image is supplied as a PNG and must be committed locally.
 book_png = ASSETS / "web" / "img" / "book.png"
-if not book_source.is_file():
-    raise RuntimeError("Missing assets/web/img/book-source.webp; the supplied transparent book image is required.")
-if not book_png.is_file():
-    with Image.open(book_source) as source:
-        image = source.convert("RGBA")
-        image.thumbnail((1210, 1210), Image.Resampling.LANCZOS)
-        image.save(book_png, format="PNG", optimize=True)
-if book_png.stat().st_size > 500_000:
-    print(f"Book image is {book_png.stat().st_size} bytes; retaining the full-color transparent PNG.")
+if not book_png.is_file() or book_png.stat().st_size < 1000:
+    raise RuntimeError("Missing assets/web/img/book.png; upload the approved transparent book image to this path.")
+with Image.open(book_png) as book:
+    if book.size[0] < 500 or book.mode not in {"RGBA", "LA"}:
+        raise RuntimeError("assets/web/img/book.png must be at least 500 pixels wide and preserve transparency.")
+if book_png.stat().st_size > 512_000:
+    print(f"Book image is {book_png.stat().st_size} bytes; consider optimizing it to about 500 KB.")
 
 # Build both the executable and installer icons from the exact supplied Design A logo.
 logo_png = ASSETS / "logo.png"
@@ -55,14 +52,15 @@ if not logo_png.is_file():
     raise RuntimeError("Missing assets/logo.png; the original Design A logo must be committed.")
 
 icon_path = ASSETS / "mivchanim.ico"
-with Image.open(logo_png) as logo:
-    logo.convert("RGBA").save(
-        icon_path,
-        format="ICO",
-        sizes=[
-            (16, 16), (24, 24), (32, 32), (48, 48),
-            (64, 64), (128, 128), (256, 256),
-        ],
-    )
+if not icon_path.is_file():
+    with Image.open(logo_png) as logo:
+        logo.convert("RGBA").save(
+            icon_path,
+            format="ICO",
+            sizes=[
+                (16, 16), (24, 24), (32, 32), (48, 48),
+                (64, 64), (128, 128), (256, 256),
+            ],
+        )
 
 print(f"Prepared local fonts and Design A application icon in {ASSETS}")

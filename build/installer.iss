@@ -65,15 +65,23 @@ var
 begin
   Result := False;
   Version := '';
-  if RegQueryStringValue(HKLM,
-       'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\' + WebView2ClientId,
+  if RegQueryStringValue(HKLM64,
+       'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2ClientId,
        'pv', Version) then
     Result := (Version <> '') and (Version <> '0.0.0.0');
 
   if not Result then begin
     Version := '';
+    if RegQueryStringValue(HKLM32,
+         'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2ClientId,
+         'pv', Version) then
+      Result := (Version <> '') and (Version <> '0.0.0.0');
+  end;
+
+  if not Result then begin
+    Version := '';
     if RegQueryStringValue(HKCU,
-         'Software\Microsoft\EdgeUpdate\Clients\' + WebView2ClientId,
+         'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2ClientId,
          'pv', Version) then
       Result := (Version <> '') and (Version <> '0.0.0.0');
   end;

@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from exam_logic import ExamInputError, ExamResult
+from exam_logic import ExamInputError, ExamResult, format_hebrew_gematria
 
 
 def _parse_integer_field(value: str, field_label: str, default: int) -> int:
@@ -35,13 +35,24 @@ def _terminal_period(text: str) -> str:
 
 def _add_pdf_terminal_periods(result: ExamResult) -> ExamResult:
     """Reproduce the former PDF punctuation without changing the Excel data."""
-    questions = tuple(
-        replace(
-            question,
-            question=_terminal_period(question.question),
-            answers=tuple(_terminal_period(answer) for answer in question.answers),
+    questions = []
+    for question in result.questions:
+        question_text = (question.question or "").strip()
+        question_text = re.sub(r"[.!?…,:;]+$", "", question_text).rstrip()
+        parts = [question_text]
+        if question.question_type == "gapat":
+            parts.append("[תוס׳]")
+        if question.page_text:
+            parts.append(f"({format_hebrew_gematria(question.page_text)})")
+        rendered_question = _terminal_period(" ".join(part for part in parts if part))
+        questions.append(
+            replace(
+                question,
+                question=rendered_question,
+                question_type="rashi",
+                page_text="",
+                answers=tuple(_terminal_period(answer) for answer in question.answers),
+            )
         )
-        for question in result.questions
-    )
-    return replace(result, questions=questions)
+    return replace(result, questions=tuple(questions))
 
