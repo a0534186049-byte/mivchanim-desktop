@@ -6,10 +6,11 @@ import json
 import os
 from pathlib import Path
 import random
-import re
 import sys
 
 import webview
+
+from app_utils import ExamApp, _parse_integer_field
 
 from exam_logic import ExamInputError, ExamResult, format_hebrew_gematria, generate_exam
 from excel_loader import ExcelLoadError, load_questions
@@ -18,15 +19,6 @@ from pdf_builder import build_exam_pdf
 APP_NAME = "מבחנון"
 APP_DATA_NAME = "מערכת מבחנים"
 BG = "#082A32"
-
-
-def _parse_integer_field(value: str, field_label: str, default: int) -> int:
-    text = str(value or "").strip()
-    if not text:
-        return default
-    if not text.isdecimal():
-        raise ExamInputError(f"בשדה {field_label} יש להזין מספרים בלבד.")
-    return int(text)
 
 
 def resource_path(relative: str) -> Path:
@@ -130,14 +122,6 @@ def print_pdf_bytes(pdf_bytes: bytes, printer_name: str, paper: str) -> None:
         document.close()
 
 
-class ExamApp:
-    @staticmethod
-    def _suggested_pdf_name(result: ExamResult) -> str:
-        name = result.title + ((" – " + result.subtitle) if result.subtitle else "")
-        name = re.sub(r'[\\/:*?"<>|]', "-", name).strip(" .-")
-        return (name or "מבחן") + ".pdf"
-
-
 class Api:
     """Bridge between the local HTML interface and the existing exam engine."""
 
@@ -202,7 +186,7 @@ class Api:
     def choose_excel(self) -> dict:
         try:
             selected = self._window().create_file_dialog(
-                webview.OPEN_DIALOG, allow_multiple=False,
+                webview.FileDialog.LOAD, allow_multiple=False,
                 file_types=("Excel Workbook (*.xlsx)",),
             )
             if not selected:
@@ -327,7 +311,7 @@ class Api:
             return {"ok": False, "title": "אין מבחן לשמירה", "message": "תחילה יש ליצור מבחן."}
         try:
             path = self._window().create_file_dialog(
-                webview.SAVE_DIALOG,
+                webview.FileDialog.SAVE,
                 save_filename=ExamApp._suggested_pdf_name(self.current_result),
                 file_types=("PDF file (*.pdf)",),
             )

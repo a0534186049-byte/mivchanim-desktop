@@ -1,6 +1,6 @@
 import unittest
 
-from app import _parse_integer_field
+from app_utils import _parse_integer_field
 from exam_logic import ExamInputError
 
 
