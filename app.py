@@ -152,7 +152,7 @@ class Api:
         self.excel_path = str(Path(path).expanduser().resolve())
         save_settings({**self.settings, "last_excel": self.excel_path})
         self.settings["last_excel"] = self.excel_path
-        selected = preserve_category if preserve_category in categories else ""
+        selected = preserve_category if preserve_category in categories else (categories[0] if categories else "")
         return {
             "ok": True, "categories": categories, "question_count": len(questions),
             "excel_path": self.excel_path, "selected_category": selected, "status": status,
@@ -173,9 +173,11 @@ class Api:
             try:
                 loaded = self._load_excel(saved_path)
                 state.update(loaded)
-                state["selected_category"] = ""
             except (ExcelLoadError, OSError) as exc:
                 state["status"] = f"לא ניתן לטעון את קובץ Excel האחרון: {exc}"
+        elif saved_path:
+            state["status"] = "קובץ Excel האחרון אינו נמצא. יש לבחור קובץ מחדש."
+        state["prompt_for_excel"] = not bool(saved_path)
         preview = self.update_preview({
             "category": "", "range1_from": "", "range1_to": "",
             "range2_from": "", "range2_to": "", "paper": "a4",
@@ -194,7 +196,6 @@ class Api:
             path = selected[0] if isinstance(selected, (tuple, list)) else selected
             result = self._load_excel(str(path))
             result["status"] = f"נטענו {len(self.questions)} שאלות."
-            result["selected_category"] = ""
             return result
         except (ExcelLoadError, OSError, RuntimeError) as exc:
             return {"ok": False, "title": "שגיאה בטעינת Excel", "message": str(exc)}
