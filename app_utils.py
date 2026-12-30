@@ -34,18 +34,18 @@ def _terminal_period(text: str) -> str:
 
 
 def _add_pdf_terminal_periods(result: ExamResult) -> ExamResult:
-    """Reproduce the former PDF punctuation without changing the Excel data."""
-    questions = []
+    """Apply the legacy PDF punctuation to a copy, without editing workbook data."""
+    prepared_questions = []
     for question in result.questions:
-        question_text = (question.question or "").strip()
-        question_text = re.sub(r"[.!?…,:;]+$", "", question_text).rstrip()
-        parts = [question_text]
+        body = (question.question or "").strip()
+        body = re.sub(r"[.!?…,:;]+$", "", body).rstrip()
+        parts = [body]
         if question.question_type == "gapat":
             parts.append("[תוס׳]")
         if question.page_text:
             parts.append(f"({format_hebrew_gematria(question.page_text)})")
         rendered_question = _terminal_period(" ".join(part for part in parts if part))
-        questions.append(
+        prepared_questions.append(
             replace(
                 question,
                 question=rendered_question,
@@ -54,5 +54,4 @@ def _add_pdf_terminal_periods(result: ExamResult) -> ExamResult:
                 answers=tuple(_terminal_period(answer) for answer in question.answers),
             )
         )
-    return replace(result, questions=tuple(questions))
-
+    return replace(result, questions=tuple(prepared_questions))

@@ -26,23 +26,16 @@ class PdfTerminalPeriodTests(unittest.TestCase):
 
         pdf_result = _add_pdf_terminal_periods(source_result)
 
-        self.assertEqual(
-            pdf_result.questions[0].question,
-            "מצא שטר [תוס׳] (י״ח.).",
-        )
+        self.assertEqual(pdf_result.questions[0].question, "מצא שטר [תוס׳] (י״ח.).")
         self.assertEqual(pdf_result.questions[0].question_type, "rashi")
         self.assertEqual(pdf_result.questions[0].page_text, "")
-        self.assertEqual(
-            pdf_result.questions[0].answers,
-            ("תשובה ראשונה.", "תשובה שנייה.", "", "תשובה רביעית."),
-        )
+        self.assertEqual(pdf_result.questions[0].answers,
+                         ("תשובה ראשונה.", "תשובה שנייה.", "", "תשובה רביעית."))
         self.assertEqual(source_result.questions[0].question, "מצא שטר? ")
         self.assertEqual(source_result.questions[0].question_type, "gapat")
         self.assertEqual(source_result.questions[0].page_text, "יח.")
-        self.assertEqual(
-            source_result.questions[0].answers,
-            ("תשובה ראשונה:", "תשובה שנייה!", "", "תשובה רביעית."),
-        )
+        self.assertEqual(source_result.questions[0].answers,
+                         ("תשובה ראשונה:", "תשובה שנייה!", "", "תשובה רביעית."))
 
     def test_empty_question_and_answers_stay_empty(self):
         source = ExamResult(
