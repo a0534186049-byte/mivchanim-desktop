@@ -98,7 +98,9 @@ with Image.open(book_png) as source:
         min(width, max_x + padding + 1),
         min(height, max_y + padding + 1),
     ))
-    clean.save(book_temp, format="PNG", optimize=True)
+    # 900px is more than 2x the on-screen display width and keeps the PNG below ~500KB.
+    clean.thumbnail((900, 900), Image.Resampling.LANCZOS)
+    clean.save(book_temp, format="PNG", optimize=True, compress_level=9)
 
 book_temp.replace(book_png)
 
@@ -106,8 +108,8 @@ with Image.open(book_png) as clean_book:
     if clean_book.mode != "RGBA" or clean_book.getchannel("A").getpixel((0, 0)) != 0:
         raise RuntimeError("The cleaned book PNG did not preserve transparency.")
 
-if book_png.stat().st_size > 700_000:
-    print(f"Cleaned book image is {book_png.stat().st_size} bytes; it is included locally in the installer.")
+if book_png.stat().st_size > 512_000:
+    print(f"Cleaned book image is {book_png.stat().st_size} bytes; expected target is about 500KB.")
 
 # Build both the executable and installer icons from the exact supplied Design A logo.
 logo_png = ASSETS / "logo.png"
