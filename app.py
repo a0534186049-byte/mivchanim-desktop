@@ -817,7 +817,12 @@ class ExamApp(tk.Tk):
         RoundedButton(actions, text="חזרה לעריכה", command=self._show_editor, variant="soft").pack(side="right", padx=4)
         RoundedButton(actions, text="הגרל מחדש", command=self._generate, variant="soft").pack(side="right", padx=4)
         RoundedButton(actions, text="שמור PDF", command=self._save_pdf, variant="accent").pack(side="right", padx=4)
-        RoundedButton(actions, text="שמור Word", command=self._save_word, variant="accent", width=116).pack(side="right", padx=4)
+        word_button_group = tk.Frame(actions, bg=NAVY)
+        word_button_group.pack(side="right", padx=4)
+        tk.Label(word_button_group, text="{בטא}", bg=NAVY, fg=GOLD_PALE,
+                 font=(FONT_NAME, 8, "bold")).pack(side="right", padx=(5, 0), pady=10)
+        RoundedButton(word_button_group, text="שמור Word", command=self._save_word,
+                      variant="accent", width=116).pack(side="right")
         RoundedButton(actions, text="הדפס", command=self._print, variant="primary").pack(side="right", padx=4)
         heading = tk.Frame(toolbar, bg=NAVY)
         heading.pack(side="right", padx=15, pady=17)
