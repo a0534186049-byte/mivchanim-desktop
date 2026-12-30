@@ -285,7 +285,7 @@ class Api:
                 questions_per_page=1,
                 rashi_total_questions=_parse_integer_field(data.get("rashi_total", ""), "כמות שאלות במבחן רש״י", 10),
                 total_questions=_parse_integer_field(data.get("gapat_total", ""), "כמות השאלות הכוללת בגפ״ת", 5),
-                gapat_questions=_parse_integer_field(data.get("gapat_count", ""), "כמות שאלות גפ״ת", 5),
+                gapat_questions=_parse_integer_field(data.get("gapat_count", ""), "כמות שאלות גפ״ת", 0),
                 paper=paper, rng=random.Random(),
             )
             pdf_bytes = build_exam_pdf(result)
