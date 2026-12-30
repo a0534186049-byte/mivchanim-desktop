@@ -351,9 +351,11 @@
     else refreshPreview();
     setGenerated(false);
   }
+  let started = false;
   async function start() {
     try {
-      if (!window.pywebview || !window.pywebview.api) return;
+      if (started || !window.pywebview || !window.pywebview.api) return;
+      started = true;
       api = window.pywebview.api;
       const state = await api.get_initial_state();
       initialize(state || {});

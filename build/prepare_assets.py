@@ -39,12 +39,12 @@ download_if_missing(WEB_FONTS / "OFL-Heebo.txt", f"{HEEBO_BASE}/OFL.txt")
 # Clean the supplied transparent image, keeping only the connected book and ribbon.
 from collections import deque
 
-book_source = ASSETS / "web" / "img" / "book-optimized.png"
 book_png = ASSETS / "web" / "img" / "book.png"
-if not book_source.is_file() or book_source.stat().st_size < 1000:
-    raise RuntimeError("Missing assets/web/img/book-optimized.png; the approved transparent book image must be committed.")
+book_temp = ASSETS / "web" / "img" / "book-cleaned.tmp.png"
+if not book_png.is_file() or book_png.stat().st_size < 1000:
+    raise RuntimeError("Missing assets/web/img/book.png; the approved transparent book image must be committed.")
 
-with Image.open(book_source) as source:
+with Image.open(book_png) as source:
     source = source.convert("RGBA")
     if source.width < 400 or source.getchannel("A").getpixel((0, 0)) != 0:
         raise RuntimeError("The approved book image must be at least 400 pixels wide with a transparent background.")
@@ -98,7 +98,9 @@ with Image.open(book_source) as source:
         min(width, max_x + padding + 1),
         min(height, max_y + padding + 1),
     ))
-    clean.save(book_png, format="PNG", optimize=True)
+    clean.save(book_temp, format="PNG", optimize=True)
+
+book_temp.replace(book_png)
 
 with Image.open(book_png) as clean_book:
     if clean_book.mode != "RGBA" or clean_book.getchannel("A").getpixel((0, 0)) != 0:
