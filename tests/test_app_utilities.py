@@ -1,24 +1,35 @@
-from __future__ import annotations
+import unittest
 
-import re
-
-from exam_logic import ExamInputError, ExamResult
-
-
-def _parse_integer_field(value: str, field_label: str, default: int) -> int:
-    text = str(value or "").strip()
-    if not text:
-        return default
-    if not text.isdecimal():
-        raise ExamInputError(f"בשדה {field_label} יש להזין מספרים בלבד.")
-    return int(text)
+from app_utils import ExamApp
+from exam_logic import ExamResult
 
 
-def _suggested_pdf_name(result: ExamResult) -> str:
-    name = result.title + ((" – " + result.subtitle) if result.subtitle else "")
-    name = re.sub(r'[\\/:*?"<>|]', "-", name).strip(" .-")
-    return (name or "מבחן") + ".pdf"
+class AppUtilityTests(unittest.TestCase):
+    def test_pdf_filename_contains_exam_title_and_page_range(self):
+        result = ExamResult(
+            category="בבא מציעא",
+            mode="gapat",
+            title="מבחן בבא מציעא",
+            subtitle="מדף י״ח עד דף כ׳",
+            questions=(),
+            paper="a4",
+        )
+        self.assertEqual(
+            ExamApp._suggested_pdf_name(result),
+            "מבחן בבא מציעא – מדף י״ח עד דף כ׳.pdf",
+        )
+
+    def test_pdf_filename_without_range_still_contains_exam_name(self):
+        result = ExamResult(
+            category="בבא מציעא",
+            mode="rashi",
+            title="מבחן בבא מציעא",
+            subtitle="",
+            questions=(),
+            paper="a5",
+        )
+        self.assertEqual(ExamApp._suggested_pdf_name(result), "מבחן בבא מציעא.pdf")
 
 
-class ExamApp:
-    _suggested_pdf_name = staticmethod(_suggested_pdf_name)
+if __name__ == "__main__":
+    unittest.main()
