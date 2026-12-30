@@ -107,11 +107,13 @@ def _visual(text: str) -> str:
 class RTLTextFlowable(Flowable):
     """Wrap Hebrew in logical order, then draw visual lines with raised numeric runs."""
 
-    def __init__(self, text: str, *, font: str, size: float, leading: float):
+    def __init__(self, text: str, *, font: str, size: float, leading: float,
+                 ensure_terminal_period: bool = False):
         super().__init__()
         self.font = font
         self.font_size = float(size)
         self.leading = float(leading)
+        self.ensure_terminal_period = ensure_terminal_period
         self.logical_text = (text or "").strip()
         self.lines: list[str] = []
         self.height = 0.0
@@ -139,7 +141,12 @@ class RTLTextFlowable(Flowable):
 
     def wrap(self, availWidth: float, availHeight: float) -> tuple[float, float]:
         self.width = availWidth
-        words = self.logical_text.split()
+        display_text = (
+            _ensure_period(self.logical_text)
+            if self.ensure_terminal_period
+            else self.logical_text
+        )
+        words = display_text.split()
         lines: list[str] = []
         current = ""
         # Determine line breaks before visual reordering so bidi cannot move words
@@ -179,8 +186,22 @@ class RTLTextFlowable(Flowable):
         finally:
             self.canv.restoreState()
 
-def _paragraph(text: str, *, font: str, size: float, leading: float, bold: bool = False) -> RTLTextFlowable:
-    return RTLTextFlowable(text, font=font, size=size, leading=leading)
+def _paragraph(
+    text: str,
+    *,
+    font: str,
+    size: float,
+    leading: float,
+    bold: bool = False,
+    ensure_terminal_period: bool = False,
+) -> RTLTextFlowable:
+    return RTLTextFlowable(
+        text,
+        font=font,
+        size=size,
+        leading=leading,
+        ensure_terminal_period=ensure_terminal_period,
+    )
 
 
 def _ensure_period(text: str) -> str:
@@ -219,8 +240,14 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
         parts.append(f"({format_hebrew_gematria(question.page_text)})")
     # Keep the Excel question wording and punctuation unchanged.
     question_text = " ".join(part for part in parts if part)
-    q_para = _paragraph(question_text, font=bold_font, size=size,
-        leading=size * (1.24 if compact else 1.38), bold=True)
+    q_para = _paragraph(
+        question_text,
+        font=bold_font,
+        size=size,
+        leading=size * (1.24 if compact else 1.38),
+        bold=True,
+        ensure_terminal_period=True,
+    )
     _, body_height = q_para.wrap(body_width, 10000)
     question_height = max(body_height, size * 1.30)
 
@@ -240,8 +267,13 @@ def _make_block(question: Question, index: int, column_width: float, font: str, 
             continue
         # Keep the Excel answer wording and punctuation unchanged.
         answer_text = answer
-        para = _paragraph(answer_text, font=font, size=answer_size,
-            leading=answer_size * (1.24 if compact else 1.36))
+        para = _paragraph(
+            answer_text,
+            font=font,
+            size=answer_size,
+            leading=answer_size * (1.24 if compact else 1.36),
+            ensure_terminal_period=True,
+        )
         para.wrap(answer_body_width, 10000)
         answers.append((str(number), para))
 

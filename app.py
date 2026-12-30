@@ -220,7 +220,7 @@ class Api:
             (str(data.get("range2_from", "")).strip(), str(data.get("range2_to", "")).strip()),
         )
         for start, end in pairs:
-            if start and end:
+            if start or end:
                 try:
                     parts.append(f"מדף {format_hebrew_gematria(start)} עד דף {format_hebrew_gematria(end)}")
                 except Exception:
@@ -298,7 +298,7 @@ class Api:
                     "title": "נוצר מבחן עם פחות שאלות מהמבוקש",
                     "message": (
                         f"ביקשת {result.requested_question_count} שאלות, אך נמצאו רק {len(result.questions)}. "
-                        f"חסרות {result.missing_question_count} שאלות. אפשר לטעון את Excel מחדש לאחר שמירת השינויים."
+                        f"חסרות {result.missing_question_count} שאלות. אפשר ללחוץ על ״טען Excel מחדש״ לאחר שמירת שינויים בקובץ ולנסות שוב."
                     ),
                     "kind": "warning",
                 }
@@ -308,10 +308,13 @@ class Api:
 
     def save_pdf(self) -> dict:
         if not self.pdf_bytes or not self.current_result:
-            return {"ok": False, "title": "אין מבחן לשמירה", "message": "תחילה יש ליצור מבחן."}
+            return {"ok": False, "title": "שמירת PDF", "message": "אין כרגע מבחן מוכן לשמירה."}
         try:
+            documents = Path.home() / "Documents"
+            initial_dir = str(documents if documents.is_dir() else Path.home())
             path = self._window().create_file_dialog(
                 webview.FileDialog.SAVE,
+                directory=initial_dir,
                 save_filename=ExamApp._suggested_pdf_name(self.current_result),
                 file_types=("PDF file (*.pdf)",),
             )
