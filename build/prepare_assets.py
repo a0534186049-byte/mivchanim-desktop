@@ -37,18 +37,18 @@ download_if_missing(WEB_FONTS / "Heebo[wght].ttf", f"{HEEBO_BASE}/Heebo%5Bwght%5
 download_if_missing(WEB_FONTS / "OFL-Heebo.txt", f"{HEEBO_BASE}/OFL.txt")
 
 # The exact transparent book image is supplied as a PNG and must be committed locally.
-book_png = ASSETS / "web" / "img" / "book.png"
+book_png = ASSETS / "web" / "img" / "book-optimized.png"
 if not book_png.is_file() or book_png.stat().st_size < 1000:
-    raise RuntimeError("Missing assets/web/img/book.png; the approved transparent book image must be committed.")
+    raise RuntimeError("Missing assets/web/img/book-optimized.png; the approved transparent book image must be committed.")
 with Image.open(book_png) as book:
     has_alpha = (
         book.mode in {"RGBA", "LA"}
         or (book.mode == "P" and "transparency" in book.info)
     )
     if book.size[0] < 400 or not has_alpha:
-        raise RuntimeError("assets/web/img/book.png must be at least 400 pixels wide and preserve transparency.")
+        raise RuntimeError("assets/web/img/book-optimized.png must be at least 400 pixels wide and preserve transparency.")
     if book.convert("RGBA").getchannel("A").getpixel((0, 0)) != 0:
-        raise RuntimeError("assets/web/img/book.png must have a transparent background.")
+        raise RuntimeError("assets/web/img/book-optimized.png must have a transparent background.")
 if book_png.stat().st_size > 512_000:
     print(f"Book image is {book_png.stat().st_size} bytes; consider optimizing it to about 500 KB.")
 
