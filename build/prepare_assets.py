@@ -36,21 +36,76 @@ HEEBO_BASE = f"https://raw.githubusercontent.com/google/fonts/{HEEBO_REVISION}/o
 download_if_missing(WEB_FONTS / "Heebo[wght].ttf", f"{HEEBO_BASE}/Heebo%5Bwght%5D.ttf")
 download_if_missing(WEB_FONTS / "OFL-Heebo.txt", f"{HEEBO_BASE}/OFL.txt")
 
-# The exact transparent book image is supplied as a PNG and must be committed locally.
-book_png = ASSETS / "web" / "img" / "book-optimized.png"
-if not book_png.is_file() or book_png.stat().st_size < 1000:
+# Clean the supplied transparent image, keeping only the connected book and ribbon.
+from collections import deque
+
+book_source = ASSETS / "web" / "img" / "book-optimized.png"
+book_png = ASSETS / "web" / "img" / "book.png"
+if not book_source.is_file() or book_source.stat().st_size < 1000:
     raise RuntimeError("Missing assets/web/img/book-optimized.png; the approved transparent book image must be committed.")
-with Image.open(book_png) as book:
-    has_alpha = (
-        book.mode in {"RGBA", "LA"}
-        or (book.mode == "P" and "transparency" in book.info)
-    )
-    if book.size[0] < 400 or not has_alpha:
-        raise RuntimeError("assets/web/img/book-optimized.png must be at least 400 pixels wide and preserve transparency.")
-    if book.convert("RGBA").getchannel("A").getpixel((0, 0)) != 0:
-        raise RuntimeError("assets/web/img/book-optimized.png must have a transparent background.")
-if book_png.stat().st_size > 512_000:
-    print(f"Book image is {book_png.stat().st_size} bytes; consider optimizing it to about 500 KB.")
+
+with Image.open(book_source) as source:
+    source = source.convert("RGBA")
+    if source.width < 400 or source.getchannel("A").getpixel((0, 0)) != 0:
+        raise RuntimeError("The approved book image must be at least 400 pixels wide with a transparent background.")
+    width, height = source.size
+    alpha = source.getchannel("A")
+    alpha_data = alpha.load()
+    seen = bytearray(width * height)
+    largest_component = []
+    largest_bbox = None
+
+    for y in range(height):
+        for x in range(width):
+            index = y * width + x
+            if seen[index] or alpha_data[x, y] == 0:
+                continue
+            queue = deque([(x, y)])
+            seen[index] = 1
+            component = []
+            min_x = max_x = x
+            min_y = max_y = y
+            while queue:
+                px, py = queue.popleft()
+                component.append((px, py))
+                min_x, max_x = min(min_x, px), max(max_x, px)
+                min_y, max_y = min(min_y, py), max(max_y, py)
+                for nx, ny in ((px - 1, py), (px + 1, py), (px, py - 1), (px, py + 1)):
+                    if 0 <= nx < width and 0 <= ny < height:
+                        ni = ny * width + nx
+                        if not seen[ni] and alpha_data[nx, ny] > 0:
+                            seen[ni] = 1
+                            queue.append((nx, ny))
+            if len(component) > len(largest_component):
+                largest_component = component
+                largest_bbox = (min_x, min_y, max_x, max_y)
+
+    if len(largest_component) < 50_000 or largest_bbox is None:
+        raise RuntimeError("The book image could not be isolated safely.")
+
+    clean_alpha = Image.new("L", (width, height), 0)
+    clean_pixels = clean_alpha.load()
+    for px, py in largest_component:
+        clean_pixels[px, py] = alpha_data[px, py]
+
+    clean = source.copy()
+    clean.putalpha(clean_alpha)
+    min_x, min_y, max_x, max_y = largest_bbox
+    padding = 12
+    clean = clean.crop((
+        max(0, min_x - padding),
+        max(0, min_y - padding),
+        min(width, max_x + padding + 1),
+        min(height, max_y + padding + 1),
+    ))
+    clean.save(book_png, format="PNG", optimize=True)
+
+with Image.open(book_png) as clean_book:
+    if clean_book.mode != "RGBA" or clean_book.getchannel("A").getpixel((0, 0)) != 0:
+        raise RuntimeError("The cleaned book PNG did not preserve transparency.")
+
+if book_png.stat().st_size > 700_000:
+    print(f"Cleaned book image is {book_png.stat().st_size} bytes; it is included locally in the installer.")
 
 # Build both the executable and installer icons from the exact supplied Design A logo.
 logo_png = ASSETS / "logo.png"
