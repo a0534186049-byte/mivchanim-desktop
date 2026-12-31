@@ -62,7 +62,7 @@ class WordBuilderTests(unittest.TestCase):
             paper,
         )
 
-    def test_creates_editable_docx_with_hebrew_text_and_embedded_fonts(self):
+    def test_creates_editable_docx_with_ltr_paragraph_base_and_rtl_hebrew_runs(self):
         data = build_exam_docx(self._result())
         self.assertTrue(zipfile.is_zipfile(BytesIO(data)))
         self.assertGreater(len(data), 10_000)
@@ -94,7 +94,7 @@ class WordBuilderTests(unittest.TestCase):
             root = etree.fromstring(package.read("word/document.xml"))
             paragraphs = root.findall(".//w:pPr", NS)
             self.assertTrue(paragraphs)
-            self.assertTrue(all(p.find("w:bidi", NS) is not None for p in paragraphs))
+            self.assertTrue(all(p.find("w:bidi", NS) is None for p in paragraphs))
             rtl_runs = root.findall(".//w:rPr/w:rtl", NS)
             self.assertTrue(rtl_runs)
             languages = root.findall(".//w:rPr/w:lang", NS)

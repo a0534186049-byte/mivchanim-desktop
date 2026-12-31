@@ -41,22 +41,17 @@ def _insert_before_first(parent, element, successor_tags: tuple[str, ...]) -> No
     parent.append(element)
 
 
-def _set_paragraph_rtl(paragraph, alignment=WD_ALIGN_PARAGRAPH.RIGHT) -> None:
+def _set_paragraph_ltr_base(paragraph, alignment=WD_ALIGN_PARAGRAPH.RIGHT) -> None:
+    """Use Word's default LTR paragraph base while keeping Hebrew runs RTL."""
     paragraph.alignment = alignment
     ppr = paragraph._p.get_or_add_pPr()
+    # Match Word's "Left-to-Right paragraph direction" command.
+    # Hebrew runs retain w:rtl=1 in _set_run_properties, and tables retain
+    # w:bidiVisual=1, so Hebrew glyph order and the right-first column layout
+    # remain RTL while mixed punctuation/numerals use an LTR base paragraph.
     bidi = ppr.find(qn("w:bidi"))
-    if bidi is None:
-        bidi = OxmlElement("w:bidi")
-        _insert_before_first(
-            ppr,
-            bidi,
-            ("w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind",
-             "w:contextualSpacing", "w:mirrorIndents", "w:suppressOverlap",
-             "w:jc", "w:textDirection", "w:textAlignment", "w:textboxTightWrap",
-             "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr",
-             "w:pPrChange"),
-        )
-    bidi.set(qn("w:val"), "1")
+    if bidi is not None:
+        ppr.remove(bidi)
 
 
 def _set_run_properties(run, size: float, *, bold: bool = False, rtl: bool = True,
@@ -136,7 +131,7 @@ def _set_run_properties(run, size: float, *, bold: bool = False, rtl: bool = Tru
 def _format_paragraph(paragraph, *, alignment=WD_ALIGN_PARAGRAPH.RIGHT,
                       line_height: float = 12.0, space_after: float = 0.0,
                       keep_together: bool = True) -> None:
-    _set_paragraph_rtl(paragraph, alignment)
+    _set_paragraph_ltr_base(paragraph, alignment)
     fmt = paragraph.paragraph_format
     fmt.space_before = Pt(0)
     fmt.space_after = Pt(space_after)
