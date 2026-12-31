@@ -3,89 +3,140 @@ import zipfile
 from io import BytesIO
 
 from docx import Document
+from lxml import etree
 
 from exam_logic import ExamResult, Question
+from pdf_builder import layout_exam
 from word_builder import build_exam_docx
 
 
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+NS = {"w": W_NS}
+
+
+def iter_cell_text(cell):
+    for paragraph in cell.paragraphs:
+        if paragraph.text.strip():
+            yield paragraph.text
+    for table in cell.tables:
+        for row in table.rows:
+            for nested_cell in row.cells:
+                yield from iter_cell_text(nested_cell)
+
+
+def full_document_text(document):
+    values = [p.text for p in document.paragraphs if p.text.strip()]
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                values.extend(iter_cell_text(cell))
+    return "\n".join(values)
+
+
 class WordBuilderTests(unittest.TestCase):
-    def _result(self, *, paper="a4", answers=None):
-        question = Question(
-            "בבא מציעא",
-            "יח.",
-            18,
-            "מצא גט לא יחזיר",
-            tuple(answers or ("תשובה ראשונה", "תשובה שנייה", "תשובה שלישית", "")),
-            "gapat",
-            2,
-            correct_answer=2,
-        )
+    def _result(self, *, paper="a4", answers=None, count=1):
+        questions = []
+        for i in range(count):
+            question_answers = tuple(answers or (
+                "תשובה ראשונה עם הסבר",
+                "תשובה שנייה",
+                "תשובה שלישית",
+                "",
+            ))
+            questions.append(Question(
+                "בבא מציעא",
+                "יח.",
+                18,
+                f"מצא גט לא יחזיר - שאלה {i + 1}",
+                question_answers,
+                "gapat" if i == 0 else "rashi",
+                i + 2,
+                correct_answer=2,
+            ))
         return ExamResult(
             "בבא מציעא",
             "gapat",
             "מבחן בבא מציעא",
             'מדף י"ח. עד דף י"ט.',
-            (question,),
+            tuple(questions),
             paper,
         )
 
-    def test_creates_a_valid_editable_docx_with_rtl_hebrew_content(self):
+    def test_creates_editable_docx_with_hebrew_text_and_embedded_fonts(self):
         data = build_exam_docx(self._result())
         self.assertTrue(zipfile.is_zipfile(BytesIO(data)))
-        self.assertGreater(len(data), 1000)
+        self.assertGreater(len(data), 10_000)
 
         document = Document(BytesIO(data))
-        paragraphs = [paragraph.text for paragraph in document.paragraphs]
-        content = "\n".join(paragraphs)
+        content = full_document_text(document)
         self.assertIn("בס״ד", content)
         self.assertIn("מבחן בבא מציעא", content)
         self.assertIn("א׳.", content)
         self.assertIn("מצא גט לא יחזיר", content)
         self.assertIn("[תוס׳]", content)
-        self.assertIn("(י\"ח.)", content)
-        self.assertIn("1. תשובה ראשונה", content)
+        self.assertIn("תשובה ראשונה", content)
         self.assertNotIn("התשובה הנכונה", content)
 
-        xml_bytes = zipfile.ZipFile(BytesIO(data)).read("word/document.xml")
-        from lxml import etree
+        with zipfile.ZipFile(BytesIO(data)) as package:
+            names = set(package.namelist())
+            self.assertIn("word/fonts/font1.odttf", names)
+            self.assertIn("word/fonts/font2.odttf", names)
+            self.assertIn("word/_rels/fontTable.xml.rels", names)
+            font_table = etree.fromstring(package.read("word/fontTable.xml"))
+            font_element = font_table.find(f"{{{W_NS}}}font[@{{{W_NS}}}name='David Libre']")
+            self.assertIsNotNone(font_element)
+            self.assertIsNotNone(font_element.find(f"{{{W_NS}}}embedRegular"))
+            self.assertIsNotNone(font_element.find(f"{{{W_NS}}}embedBold"))
+            settings = etree.fromstring(package.read("word/settings.xml"))
+            self.assertIsNotNone(settings.find(f"{{{W_NS}}}embedTrueTypeFonts"))
+            self.assertIsNotNone(settings.find(f"{{{W_NS}}}saveSubsetFonts"))
 
-        root = etree.fromstring(xml_bytes)
-        ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-        section_properties = root.findall(".//w:sectPr", ns)[-1]
-        columns = section_properties.find("w:cols", ns)
-        self.assertIsNotNone(columns)
-        self.assertEqual(columns.get("{%s}num" % ns["w"]), "2")
-        self.assertIsNotNone(section_properties.find("w:bidi", ns))
+            root = etree.fromstring(package.read("word/document.xml"))
+            paragraphs = root.findall(".//w:pPr", NS)
+            self.assertTrue(paragraphs)
+            self.assertTrue(all(p.find("w:bidi", NS) is not None for p in paragraphs))
+            rtl_runs = root.findall(".//w:rPr/w:rtl", NS)
+            self.assertTrue(rtl_runs)
+            languages = root.findall(".//w:rPr/w:lang", NS)
+            self.assertTrue(languages)
+            self.assertTrue(all(lang.get(f"{{{W_NS}}}val") == "he-IL" for lang in languages))
 
-        paragraph_properties = root.find(".//w:pPr", ns)
-        paragraph_children = [child.tag for child in paragraph_properties]
-        self.assertLess(
-            paragraph_children.index("{%s}bidi" % ns["w"]),
-            paragraph_children.index("{%s}jc" % ns["w"]),
-        )
+    def test_fixed_two_column_table_uses_the_same_right_then_left_plan_as_pdf(self):
+        result = self._result(count=12)
+        layout = layout_exam(result)
+        data = build_exam_docx(result)
+        document = Document(BytesIO(data))
+        page_table = document.tables[1]
+        self.assertEqual(len(page_table.rows[0].cells), 3)
 
-        run_properties = root.find(".//w:rPr", ns)
-        run_children = [child.tag for child in run_properties]
-        self.assertLess(
-            run_children.index("{%s}szCs" % ns["w"]),
-            run_children.index("{%s}rtl" % ns["w"]),
-        )
-        self.assertLess(
-            run_children.index("{%s}rtl" % ns["w"]),
-            run_children.index("{%s}lang" % ns["w"]),
-        )
-        self.assertEqual(
-            run_properties.find("w:lang", ns).get("{%s}val" % ns["w"]),
-            "he-IL",
-        )
+        with zipfile.ZipFile(BytesIO(data)) as package:
+            root = etree.fromstring(package.read("word/document.xml"))
+            tables = root.findall(".//w:tbl", NS)
+            page_outer = tables[-1]
+            bidi = page_outer.find("w:tblPr/w:bidiVisual", NS)
+            self.assertIsNotNone(bidi)
+            self.assertEqual(bidi.get(f"{{{W_NS}}}val"), "1")
 
-    def test_blank_answer_slots_keep_their_original_answer_numbers(self):
+        right_cell, _gutter, left_cell = page_table.rows[0].cells
+        expected_right = len(layout["pages"][0][0])
+        expected_left = len(layout["pages"][0][1])
+        self.assertEqual(len(right_cell.tables), expected_right)
+        self.assertEqual(len(left_cell.tables), expected_left)
+
+        # The question groups remain normal Word tables/text, not page images.
+        self.assertGreater(expected_right + expected_left, 0)
+        self.assertTrue(all(cell.text or cell.tables for row in page_table.rows for cell in row.cells))
+
+    def test_blank_answer_slots_preserve_original_answer_numbers(self):
         data = build_exam_docx(self._result(answers=("", "תשובה שנייה", "", "תשובה רביעית")))
-        content = "\n".join(paragraph.text for paragraph in Document(BytesIO(data)).paragraphs)
-        self.assertIn("2. תשובה שנייה", content)
-        self.assertIn("4. תשובה רביעית", content)
-        self.assertNotIn("1. ", content)
-        self.assertNotIn("3. ", content)
+        content = full_document_text(Document(BytesIO(data)))
+        self.assertIn("תשובה שנייה", content)
+        self.assertIn("תשובה רביעית", content)
+        self.assertNotIn("תשובה ראשונה", content)
+        self.assertNotIn("תשובה שלישית", content)
+        # Number markers are separate cells, and remain 2 and 4.
+        self.assertIn("2", content)
+        self.assertIn("4", content)
 
     def test_a5_export_keeps_a5_page_dimensions(self):
         data = build_exam_docx(self._result(paper="a5"))

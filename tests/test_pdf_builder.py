@@ -14,6 +14,7 @@ from pdf_builder import (
     _make_block,
     _draw_answer_marker,
     _visual,
+    layout_exam,
 )
 
 
@@ -191,6 +192,18 @@ class PdfBuilderTests(unittest.TestCase):
         result = ExamResult("בבא מציעא", "rashi", "מבחן", "", (question,), "a5")
         data = build_exam_pdf(result)
         self.assertTrue(data.startswith(b"%PDF-"))
+
+
+    def test_layout_exam_returns_shared_pdf_word_layout_plan(self):
+        question = Question("בבא מציעא", "יח.", 18, "שאלה לדוגמה", ("תשובה א", "תשובה ב", "", ""), "rashi", 2)
+        result = ExamResult("בבא מציעא", "rashi", "מבחן בבא מציעא", "", (question,), "a4")
+        layout = layout_exam(result)
+        self.assertEqual(layout["page_size"], A4)
+        self.assertEqual(layout["pages"][0][0][0].block.question, question)
+        self.assertAlmostEqual(
+            layout["column_width"],
+            (layout["page_width"] - 2 * layout["margin_x"] - layout["gutter"]) / 2,
+        )
 
 
 if __name__ == "__main__":
