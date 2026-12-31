@@ -26,7 +26,7 @@ class PdfTerminalPeriodTests(unittest.TestCase):
 
         pdf_result = _add_pdf_terminal_periods(source_result)
 
-        self.assertEqual(pdf_result.questions[0].question, "מצא שטר [תוס׳] (י״ח.).")
+        self.assertEqual(pdf_result.questions[0].question, "מצא שטר [תוס׳] (י\"ח.).")
         self.assertEqual(pdf_result.questions[0].question_type, "rashi")
         self.assertEqual(pdf_result.questions[0].page_text, "")
         self.assertEqual(pdf_result.questions[0].answers,
