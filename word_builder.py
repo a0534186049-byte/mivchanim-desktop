@@ -158,7 +158,7 @@ def _add_text_runs(paragraph, text: str, size: float, *, bold: bool = False,
         run = paragraph.add_run(part)
         _set_run_properties(
             run,
-            size * (0.72 if is_digit else 1.0),
+            size * (0.90 if is_digit else 1.0),
             bold=bold,
             rtl=rtl,
             superscript=bool(is_digit),
@@ -275,6 +275,17 @@ def _format_empty_cell_paragraph(cell, points: float = 0.0) -> None:
     _set_spacer(p, max(1.0, points))
 
 
+def _with_terminal_period(lines: list[str]) -> list[str]:
+    result = list(lines)
+    for index in range(len(result) - 1, -1, -1):
+        value = result[index].rstrip()
+        if value:
+            if not value.endswith((".", "?", "!", "…")):
+                result[index] = value + "."
+            break
+    return result
+
+
 def _add_question_block(column_cell, block, column_width: float, regular_font: str) -> None:
     label_width = block.question_label_width
     body_width = column_width - label_width
@@ -297,7 +308,7 @@ def _add_question_block(column_cell, block, column_width: float, regular_font: s
     question_p = body_cell.paragraphs[0]
     _add_lines(
         question_p,
-        block.question_para.lines,
+        _with_terminal_period(block.question_para.lines),
         block.font_size,
         bold=True,
         leading=block.question_para.leading,
@@ -342,7 +353,7 @@ def _add_question_block(column_cell, block, column_width: float, regular_font: s
             text_p = text_cell.paragraphs[0]
             _add_lines(
                 text_p,
-                answer_para.lines,
+                _with_terminal_period(answer_para.lines),
                 block.answer_size,
                 bold=False,
                 leading=answer_para.leading,
