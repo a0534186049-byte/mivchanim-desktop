@@ -359,6 +359,13 @@
       api = window.pywebview.api;
       const state = await api.get_initial_state();
       initialize(state || {});
+      if (state && state.startup_error) {
+        showDialog(
+          state.startup_error.title || "שגיאה בטעינת Excel",
+          state.startup_error.message || "לא ניתן לטעון את קובץ Excel האחרון.",
+          "error"
+        );
+      }
       if (state && state.excel_path) setStatus(state.status || "מאגר השאלות נטען בהצלחה.");
       if (state && state.prompt_for_excel) setTimeout(chooseExcel, 250);
     } catch (error) { showDialog("שגיאה בהפעלת התוכנה", String(error), "error"); }

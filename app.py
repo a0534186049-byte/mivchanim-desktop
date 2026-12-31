@@ -175,10 +175,15 @@ class Api:
                 state.update(loaded)
                 state["selected_category"] = ""
             except (ExcelLoadError, OSError) as exc:
-                state["status"] = f"לא ניתן לטעון את קובץ Excel האחרון: {exc}"
+                state["status"] = "טעינת קובץ Excel נכשלה."
+                state["startup_error"] = {
+                    "title": "שגיאה בטעינת Excel",
+                    "message": str(exc),
+                }
         elif saved_path:
             state["status"] = "קובץ Excel האחרון אינו נמצא. יש לבחור קובץ מחדש."
-        state["prompt_for_excel"] = not bool(state.get("excel_path"))
+        # Match the former startup flow: prompt only when no file was ever saved.
+        state["prompt_for_excel"] = not bool(saved_path)
         preview = self.update_preview({
             "category": "", "range1_from": "", "range1_to": "",
             "range2_from": "", "range2_to": "", "paper": "a4",
@@ -189,7 +194,7 @@ class Api:
     def choose_excel(self) -> dict:
         try:
             selected = self._window().create_file_dialog(
-                webview.FileDialog.LOAD, allow_multiple=False,
+                webview.FileDialog.OPEN, allow_multiple=False,
                 file_types=("Excel Workbook (*.xlsx)",),
             )
             if not selected:
@@ -198,7 +203,7 @@ class Api:
             result = self._load_excel(str(path))
             result["status"] = f"נטענו {len(self.questions)} שאלות."
             return result
-        except (ExcelLoadError, OSError, RuntimeError) as exc:
+        except Exception as exc:
             return {"ok": False, "title": "שגיאה בטעינת Excel", "message": str(exc)}
 
     def reload_excel(self, selected_category: str = "") -> dict:

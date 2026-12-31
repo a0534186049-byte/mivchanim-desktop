@@ -1,13 +1,16 @@
 from pathlib import Path
 from urllib.request import urlopen
+import shutil
 
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 WEB_FONTS = ROOT / "web" / "fonts"
+WEB_IMG = ROOT / "web" / "img"
 ASSETS.mkdir(exist_ok=True)
 WEB_FONTS.mkdir(parents=True, exist_ok=True)
+WEB_IMG.mkdir(parents=True, exist_ok=True)
 
 
 def download_if_missing(target: Path, url: str) -> None:
@@ -35,6 +38,20 @@ HEEBO_REVISION = "804ab16a8ff8ac0072e7c5ecc34e381b4a710177"
 HEEBO_BASE = f"https://raw.githubusercontent.com/google/fonts/{HEEBO_REVISION}/ofl/heebo"
 download_if_missing(WEB_FONTS / "Heebo[wght].ttf", f"{HEEBO_BASE}/Heebo%5Bwght%5D.ttf")
 download_if_missing(WEB_FONTS / "OFL-Heebo.txt", f"{HEEBO_BASE}/OFL.txt")
+
+# Keep every typeface beside the local HTML/CSS entry point. This avoids relying on
+# parent-directory file URLs inside the packaged WebView.
+for filename in (
+    "FrankRuhlLibre-variable.ttf",
+    "DavidLibre-Regular.ttf",
+    "DavidLibre-Bold.ttf",
+):
+    source_font = ASSETS / filename
+    target_font = WEB_FONTS / filename
+    if not source_font.is_file() or source_font.stat().st_size < 1000:
+        raise RuntimeError(f"Missing required bundled font: {source_font}")
+    if not target_font.is_file() or target_font.stat().st_size != source_font.stat().st_size:
+        shutil.copyfile(source_font, target_font)
 
 # Clean the supplied transparent image, keeping only the connected book and ribbon.
 from collections import deque
@@ -111,6 +128,12 @@ with Image.open(book_png) as clean_book:
 if book_png.stat().st_size > 512_000:
     print(f"Cleaned book image is {book_png.stat().st_size} bytes; expected target is about 500KB.")
 
+# The HTML loads the book relative to web/index.html; include it inside the web bundle.
+web_book = WEB_IMG / "book.png"
+shutil.copyfile(book_png, web_book)
+if not web_book.is_file() or web_book.stat().st_size != book_png.stat().st_size:
+    raise RuntimeError("The cleaned transparent book image was not copied into web/img.")
+
 # Build both the executable and installer icons from the exact supplied Design A logo.
 logo_png = ASSETS / "logo.png"
 if not logo_png.is_file():
@@ -118,8 +141,12 @@ if not logo_png.is_file():
 
 icon_path = ASSETS / "mivchanim.ico"
 if not icon_path.is_file():
-    with Image.open(logo_png) as logo:
-        logo.convert("RGBA").save(
+    with Image.open(logo_png) as source_logo:
+        logo = source_logo.convert("RGBA")
+        # The approved raster logo is 128px; upscale once for the 256px icon layer.
+        if logo.size != (256, 256):
+            logo = logo.resize((256, 256), Image.Resampling.LANCZOS)
+        logo.save(
             icon_path,
             format="ICO",
             sizes=[
@@ -128,4 +155,13 @@ if not icon_path.is_file():
             ],
         )
 
-print(f"Prepared local fonts and Design A application icon in {ASSETS}")
+expected_icon_sizes = {(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)}
+with Image.open(icon_path) as application_icon:
+    actual_icon_sizes = application_icon.ico.sizes()
+if not expected_icon_sizes.issubset(actual_icon_sizes):
+    raise RuntimeError(
+        "The application icon is stale or incomplete. Remove assets/mivchanim.ico "
+        "and rebuild it from the approved assets/logo.png."
+    )
+
+print(f"Prepared local fonts, transparent book image, and Design A application icon in {ASSETS}")
