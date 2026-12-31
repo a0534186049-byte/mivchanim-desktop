@@ -145,6 +145,21 @@ class Api:
             raise RuntimeError("חלון התוכנה אינו זמין.")
         return self.window
 
+    def minimize_window(self):
+        self._window().minimize()
+
+    def toggle_window(self):
+        window = self._window()
+        if getattr(self, "_maximized", True):
+            window.restore()
+            self._maximized = False
+        else:
+            window.maximize()
+            self._maximized = True
+
+    def close_window(self):
+        self._window().destroy()
+
     def _load_excel(self, path: str, preserve_category: str = "") -> dict:
         questions, categories, status = load_questions(path)
         self.questions = questions
@@ -358,7 +373,7 @@ def main() -> None:
     window = webview.create_window(
         APP_NAME, url=str(resource_path("web/index.html")), js_api=api,
         width=1480, height=920, min_size=(1100, 680), maximized=True,
-        background_color=BG, text_select=False,
+        background_color=BG, text_select=False, frameless=True, easy_drag=False,
     )
     api.attach_window(window)
     try:
