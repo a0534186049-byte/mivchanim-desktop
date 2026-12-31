@@ -10,6 +10,7 @@ on:
       - main
       - feature/full-exam-generator
       - design/ui-redesign
+      - design/top-header-refinement
   pull_request:
     branches:
       - main
@@ -145,3 +146,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the design installer to the Release assets.' }
           $assetNames = gh release view latest-design --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
           if ($LASTEXITCODE -ne 0 -or $assetNames -notcontains 'Mivchanim-Setup.exe') { throw 'Design installer asset verification failed.' }
+
+      - name: Update header refinement Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/design/top-header-refinement'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest-header --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create latest-header --repo $env:GITHUB_REPOSITORY --title 'מבחנון – כותרת עליונה מעודכנת' --notes 'גרסת בדיקה נפרדת עם התאמות לכותרת העליונה. הענף המקורי נשאר ללא שינוי.' --target design/top-header-refinement
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to create the header refinement Release.' }
+          }
+          gh release upload latest-header 'dist/installer/Mivchanim-Setup.exe' --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to upload the header refinement installer to the Release assets.' }
+          $assetNames = gh release view latest-header --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE -ne 0 -or $assetNames -notcontains 'Mivchanim-Setup.exe') { throw 'Header refinement installer asset verification failed.' }
