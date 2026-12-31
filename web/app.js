@@ -31,6 +31,7 @@
     generated = Boolean(value);
     $("print-button").disabled = !generated;
     $("save-button").disabled = !generated;
+    $("save-word-button").disabled = !generated;
     $("regenerate-button").disabled = !generated;
   }
   function setBusy(button, busy) {
@@ -236,6 +237,7 @@
     $("create-button").addEventListener("click", createExam);
     $("regenerate-button").addEventListener("click", createExam);
     $("save-button").addEventListener("click", savePdf);
+    $("save-word-button").addEventListener("click", saveWord);
     $("print-button").addEventListener("click", printExam);
     $("dialog-close").addEventListener("click", closeDialog);
     $("dialog-ok").addEventListener("click", closeDialog);
@@ -304,6 +306,18 @@
       } else if (result && !result.cancelled) showDialog(result.title || "שגיאה בשמירה", result.message || "לא ניתן לשמור את הקובץ.", "error");
     } catch (error) { showDialog("שגיאה בשמירה", String(error), "error"); }
     finally { $("save-button").disabled = !generated; $("save-button").classList.remove("busy"); }
+  }
+  async function saveWord() {
+    if (!generated) return;
+    setBusy($("save-word-button"), true);
+    try {
+      const result = await api.save_word();
+      if (result?.ok) {
+        setStatus(result.status || "המבחן נשמר בהצלחה.");
+        showDialog(result.title, result.message, "success");
+      } else if (result && !result.cancelled) showDialog(result.title || "שגיאה בשמירה", result.message || "לא ניתן לשמור את הקובץ.", "error");
+    } catch (error) { showDialog("שגיאה בשמירה", String(error), "error"); }
+    finally { $("save-word-button").disabled = !generated; $("save-word-button").classList.remove("busy"); }
   }
   async function printExam() {
     if (!generated) return;

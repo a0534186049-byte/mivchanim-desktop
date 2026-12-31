@@ -35,7 +35,7 @@ jobs:
         run: python build/prepare_assets.py
 
       - name: Compile source
-        run: python -m compileall -q app.py app_utils.py exam_logic.py excel_loader.py pdf_builder.py tests build
+        run: python -m compileall -q app.py app_utils.py exam_logic.py excel_loader.py pdf_builder.py word_builder.py tests build
 
       - name: Run tests
         run: python -m unittest discover -s tests -v
