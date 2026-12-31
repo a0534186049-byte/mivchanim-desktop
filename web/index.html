@@ -10,7 +10,12 @@
 </head>
 <body>
   <div class="app-shell">
-    <header class="hero">
+    <header class="hero pywebview-drag-region">
+      <div class="window-controls" dir="ltr" style="position:absolute;left:8px;top:4px;z-index:5;display:flex;gap:2px">
+        <button type="button" aria-label="מזער" title="מזער" onclick="window.pywebview.api.minimize_window()" style="background:#0E3A44;color:#fffaf0;border:0;width:34px;height:25px">−</button>
+        <button type="button" aria-label="הגדל או שחזר" title="הגדל או שחזר" onclick="window.pywebview.api.toggle_window()" style="background:#0E3A44;color:#fffaf0;border:0;width:34px;height:25px">□</button>
+        <button type="button" aria-label="סגור" title="סגור" onclick="window.pywebview.api.close_window()" style="background:#0E3A44;color:#fffaf0;border:0;width:34px;height:25px">×</button>
+      </div>
       <div class="hero-content">
         <div class="brand">
           <img class="brand-logo" src="img/logo.svg" alt="">
