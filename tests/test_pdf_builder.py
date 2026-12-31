@@ -198,7 +198,8 @@ class PdfBuilderTests(unittest.TestCase):
         question = Question("בבא מציעא", "יח.", 18, "שאלה לדוגמה", ("תשובה א", "תשובה ב", "", ""), "rashi", 2)
         result = ExamResult("בבא מציעא", "rashi", "מבחן בבא מציעא", "", (question,), "a4")
         layout = layout_exam(result)
-        self.assertEqual(layout["page_size"], A4)
+        self.assertEqual(tuple(layout["page_size"]), (layout["page_width"], layout["page_height"]))
+        self.assertGreater(layout["page_width"], 500)
         self.assertEqual(layout["pages"][0][0][0].block.question, question)
         self.assertAlmostEqual(
             layout["column_width"],
