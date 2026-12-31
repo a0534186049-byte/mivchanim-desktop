@@ -101,6 +101,27 @@ class WordBuilderTests(unittest.TestCase):
             self.assertTrue(languages)
             self.assertTrue(all(lang.get(f"{{{W_NS}}}val") == "he-IL" for lang in languages))
 
+    def test_header_spacing_leaves_room_for_questions_on_first_page(self):
+        data = build_exam_docx(self._result())
+        document = Document(BytesIO(data))
+        paragraphs = document.paragraphs
+        self.assertEqual(paragraphs[0].text, "בס״ד")
+        self.assertAlmostEqual(paragraphs[0].paragraph_format.space_after.pt, 12.0)
+        title = next(p for p in paragraphs if p.text == "מבחן בבא מציעא")
+        self.assertAlmostEqual(title.paragraph_format.space_after.pt, 2.0)
+        spacer = next(p for p in paragraphs if p.text == " ")
+        self.assertAlmostEqual(spacer.paragraph_format.line_spacing.pt, 2.0)
+
+    def test_header_without_subtitle_uses_compact_spacer(self):
+        result = self._result()
+        result = ExamResult(
+            result.category, result.mode, result.title, "", result.questions, result.paper
+        )
+        data = build_exam_docx(result)
+        document = Document(BytesIO(data))
+        spacer = next(p for p in document.paragraphs if p.text == " ")
+        self.assertAlmostEqual(spacer.paragraph_format.line_spacing.pt, 1.0)
+
     def test_fixed_two_column_table_uses_the_same_right_then_left_plan_as_pdf(self):
         result = self._result(count=12)
         layout = layout_exam(result)

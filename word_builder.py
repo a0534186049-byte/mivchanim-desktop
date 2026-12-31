@@ -395,7 +395,7 @@ def _configure_section(section, *, page_width: float, page_height: float,
 def _add_header(document, result: ExamResult, *, page_width: float, margin_x: float,
                 page_height: float) -> None:
     _add_header_para(document, "בס״ד", size=10, bold=True, line_height=12,
-                     alignment=WD_ALIGN_PARAGRAPH.RIGHT, after=14)
+                     alignment=WD_ALIGN_PARAGRAPH.RIGHT, after=12)
 
     available = page_width - 2 * margin_x
     side_field = 150.0
@@ -407,7 +407,8 @@ def _add_header(document, result: ExamResult, *, page_width: float, margin_x: fl
     _add_header_cell_para(shiur_cell, "שיעור: __________", size=9.5,
                           alignment=WD_ALIGN_PARAGRAPH.LEFT, line_height=12)
 
-    _add_spacer(document, 8 if result.subtitle else 6)
+    # Keep the title/header close to the exam body, matching the PDF's first-page reserve.
+    _add_spacer(document, 2 if result.subtitle else 1)
     _add_header_para(
         document,
         result.title,
@@ -415,7 +416,7 @@ def _add_header(document, result: ExamResult, *, page_width: float, margin_x: fl
         bold=True,
         line_height=23 if page_height > 700 else 19,
         alignment=WD_ALIGN_PARAGRAPH.CENTER,
-        after=4,
+        after=2,
     )
     if result.subtitle:
         _add_header_para(document, result.subtitle, size=9.5, bold=False,
