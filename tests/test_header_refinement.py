@@ -15,10 +15,10 @@ class HeaderRefinementTests(unittest.TestCase):
         self.assertIn("יצירת מבחנים", header)
         self.assertNotIn("brand-logo", header)
         self.assertNotIn("https://", header)
-        self.assertIn('url("img/header-heikhal.webp")', css)
-        with Image.open(ROOT / "web/img/header-heikhal.webp") as art:
+        self.assertIn('url("img/header-reference.webp")', css)
+        with Image.open(ROOT / "web/img/header-reference.webp") as art:
             self.assertGreaterEqual(art.width, 1500)
-            self.assertGreaterEqual(art.width / art.height, 2.9)
+            self.assertGreaterEqual(art.width / art.height, 6.0)
             art.verify()
 
     def test_new_logo_and_native_window_controls(self):
@@ -27,8 +27,11 @@ class HeaderRefinementTests(unittest.TestCase):
         self.assertIn('APP_NAME = "מבחנון"', app)
         self.assertIn("frameless=True", app)
         self.assertIn("pywebview-drag-region", html)
+        js = (ROOT / "web/app.js").read_text(encoding="utf-8")
+        self.assertIn('class="header-drag pywebview-drag-region"', html)
+        self.assertNotIn('class="hero pywebview-drag-region"', html)
         for method in ("minimize_window", "toggle_window", "close_window"):
-            self.assertIn(f"api.{method}()", html)
+            self.assertIn(f'"{method}"', js)
             self.assertIn(f"def {method}(", app)
         logo = ROOT / "assets/logo.svg"
         self.assertEqual(logo.read_bytes(), (ROOT / "web/img/logo.svg").read_bytes())

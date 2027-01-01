@@ -10,16 +10,21 @@
 </head>
 <body>
   <div class="app-shell">
-    <header class="hero pywebview-drag-region">
+    <header class="hero">
+      <div class="header-drag pywebview-drag-region" aria-hidden="true"></div>
       <div class="window-controls" dir="ltr">
-        <button type="button" aria-label="סגור" title="סגור" class="window-close" onclick="window.pywebview.api.close_window()">×</button>
-        <button type="button" aria-label="הגדל או שחזר" title="הגדל או שחזר" onclick="window.pywebview.api.toggle_window()">□</button>
-        <button type="button" aria-label="מזער" title="מזער" onclick="window.pywebview.api.minimize_window()">−</button>
+        <button id="window-close" type="button" aria-label="סגור" title="סגור" class="window-close" disabled>×</button>
+        <button id="window-toggle" type="button" aria-label="הגדל או שחזר" title="הגדל או שחזר" disabled>□</button>
+        <button id="window-minimize" type="button" aria-label="מזער" title="מזער" disabled>−</button>
       </div>
+      <div class="hero-corner-ornament" aria-hidden="true"><svg viewBox="0 0 100 76" fill="none" stroke="#e6c478" stroke-width="1.6">
+        <path d="M13 66V40Q13 21 30 12Q46 21 46 40V66M54 66V40Q54 21 70 12Q87 21 87 40V66M23 64V40Q23 29 30 25Q37 29 37 40V64M63 64V40Q63 29 70 25Q77 29 77 40V64M7 68H93M50 7v61"/>
+        <path d="M30 43l7 7-7 7-7-7 7-7Zm40 0 7 7-7 7-7-7 7-7Z" fill="#62a6a8" opacity=".55"/>
+      </svg></div>
       <div class="hero-content hero-heikhal-content">
         <div class="hero-heading">
           <h1>מבחנון</h1>
-          <p><span>יצירת מבחנים</span></p>
+          <p><span class="sr-only">יצירת מבחנים</span></p>
         </div>
       </div>
       <div class="hero-goldline"></div>

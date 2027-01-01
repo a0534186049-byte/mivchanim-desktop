@@ -3,6 +3,10 @@ from __future__ import annotations
 import base64
 from io import BytesIO
 import json
+import logging
+import faulthandler
+from logging.handlers import RotatingFileHandler
+import threading
 import os
 from pathlib import Path
 import random
@@ -21,6 +25,8 @@ from word_builder import build_exam_docx
 APP_NAME = "מבחנון"
 APP_DATA_NAME = "מערכת מבחנים"
 BG = "#082A32"
+logger = logging.getLogger("mivchanim")
+_fault_log = None
 
 
 def resource_path(relative: str) -> Path:
@@ -34,6 +40,54 @@ def settings_path() -> Path:
     folder = base / APP_DATA_NAME
     folder.mkdir(parents=True, exist_ok=True)
     return folder / "settings.json"
+
+
+
+def configure_diagnostics() -> None:
+    """Keep local crash evidence; never upload logs or workbook contents."""
+    global _fault_log
+    try:
+        directory = settings_path().parent
+        handler = RotatingFileHandler(directory / "מבחנון-errors.log", maxBytes=512_000, backupCount=2, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        logger.setLevel(logging.INFO)
+        logger.addHandler(handler)
+        fault_path = directory / "מבחנון-crash.log"
+        if fault_path.exists() and fault_path.stat().st_size:
+            fault_path.replace(directory / "מבחנון-crash-previous.log")
+        _fault_log = fault_path.open("w", encoding="utf-8")
+        faulthandler.enable(_fault_log, all_threads=True)
+        def on_exception(exc_type, exc, traceback):
+            logger.error("Unhandled application exception", exc_info=(exc_type, exc, traceback))
+        sys.excepthook = on_exception
+        threading.excepthook = lambda args: on_exception(args.exc_type, args.exc_value, args.exc_traceback)
+        logger.info("Application started")
+    except Exception:
+        # Diagnostics must never prevent the user from launching the application.
+        pass
+
+
+def native_window_state(window):
+    """Read the actual Win32 state, not a guessed toggle flag."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        native = getattr(window, "native", None)
+        if native is None:
+            return None
+        hwnd = native.Handle.ToInt64()
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.IsZoomed.argtypes = [wintypes.HWND]
+        user32.IsZoomed.restype = wintypes.BOOL
+        user32.IsIconic.argtypes = [wintypes.HWND]
+        user32.IsIconic.restype = wintypes.BOOL
+        if user32.IsIconic(hwnd):
+            return "minimized"
+        return "maximized" if user32.IsZoomed(hwnd) else "normal"
+    except Exception:
+        return None
 
 
 def load_settings() -> dict:
@@ -129,6 +183,9 @@ class Api:
 
     def __init__(self) -> None:
         self.window = None
+        self._document_lock = threading.RLock()
+        self._window_lock = threading.Lock()
+        self._window_state = "maximized"
         self.settings = load_settings()
         self.questions = []
         self.categories: list[str] = []
@@ -139,6 +196,25 @@ class Api:
 
     def attach_window(self, window) -> None:
         self.window = window
+        # Track changes initiated by the taskbar, keyboard, or the OS as well.
+        events = getattr(window, "events", None)
+        if events is not None:
+            events.maximized += self._on_maximized
+            events.restored += self._on_restored
+            events.minimized += self._on_minimized
+            events.closed += self._on_closed
+
+    def _on_maximized(self):
+        self._window_state = native_window_state(self.window) or "maximized"
+
+    def _on_restored(self):
+        self._window_state = native_window_state(self.window) or "normal"
+
+    def _on_minimized(self):
+        self._window_state = native_window_state(self.window) or "minimized"
+
+    def _on_closed(self):
+        logger.info("Window closed normally")
 
     def _window(self):
         if self.window is None:
@@ -147,20 +223,48 @@ class Api:
             raise RuntimeError("חלון התוכנה אינו זמין.")
         return self.window
 
+    def get_window_state(self):
+        try:
+            state = native_window_state(self._window()) or self._window_state
+            return {"ok": True, "state": state, "maximized": state == "maximized"}
+        except Exception as exc:
+            logger.exception("Unable to read window state")
+            return {"ok": False, "message": str(exc)}
+
     def minimize_window(self):
-        self._window().minimize()
+        with self._window_lock:
+            try:
+                self._window().minimize()
+                self._window_state = "minimized"
+                return self.get_window_state()
+            except Exception as exc:
+                logger.exception("Minimize failed")
+                return {"ok": False, "message": str(exc)}
 
     def toggle_window(self):
-        window = self._window()
-        if getattr(self, "_maximized", True):
-            window.restore()
-            self._maximized = False
-        else:
-            window.maximize()
-            self._maximized = True
+        with self._window_lock:
+            try:
+                window = self._window()
+                current = native_window_state(window) or self._window_state
+                if current in ("maximized", "minimized"):
+                    window.restore()
+                    self._window_state = "normal"
+                else:
+                    window.maximize()
+                    self._window_state = "maximized"
+                return self.get_window_state()
+            except Exception as exc:
+                logger.exception("Window maximize/restore failed")
+                return {"ok": False, "message": str(exc)}
 
     def close_window(self):
-        self._window().destroy()
+        # The native confirmation prevents accidental closes from a stray click.
+        try:
+            self._window().destroy()
+            return {"ok": True}
+        except Exception as exc:
+            logger.exception("Window close failed")
+            return {"ok": False, "message": str(exc)}
 
     def _load_excel(self, path: str, preserve_category: str = "") -> dict:
         questions, categories, status = load_questions(path)
@@ -209,6 +313,10 @@ class Api:
         return state
 
     def choose_excel(self) -> dict:
+        with self._document_lock:
+            return self._choose_excel()
+
+    def _choose_excel(self) -> dict:
         try:
             selected = self._window().create_file_dialog(
                 webview.FileDialog.OPEN, allow_multiple=False,
@@ -224,6 +332,10 @@ class Api:
             return {"ok": False, "title": "שגיאה בטעינת Excel", "message": str(exc)}
 
     def reload_excel(self, selected_category: str = "") -> dict:
+        with self._document_lock:
+            return self._reload_excel(selected_category)
+
+    def _reload_excel(self, selected_category: str = "") -> dict:
         if not self.excel_path:
             return {
                 "ok": False, "title": "לא נבחר קובץ Excel",
@@ -257,16 +369,31 @@ class Api:
         document = pdfium.PdfDocument(pdf_bytes)
         pages: list[str] = []
         try:
-            for page in document:
-                rendered = page.render(scale=2.0).to_pil().convert("RGB")
-                buffer = BytesIO()
-                rendered.save(buffer, format="PNG", optimize=True)
-                pages.append(base64.b64encode(buffer.getvalue()).decode("ascii"))
+            for index in range(len(document)):
+                page = document[index]
+                try:
+                    bitmap = page.render(scale=2.0)
+                    try:
+                        rendered = bitmap.to_pil().convert("RGB")
+                        try:
+                            buffer = BytesIO()
+                            rendered.save(buffer, format="PNG", optimize=True)
+                            pages.append(base64.b64encode(buffer.getvalue()).decode("ascii"))
+                        finally:
+                            rendered.close()
+                    finally:
+                        bitmap.close()
+                finally:
+                    page.close()
         finally:
             document.close()
         return pages
 
     def update_preview(self, data: dict) -> dict:
+        with self._document_lock:
+            return self._update_preview(data)
+
+    def _update_preview(self, data: dict) -> dict:
         self.current_result = None
         self.pdf_bytes = None
         paper = data.get("paper", "a4")
@@ -286,6 +413,10 @@ class Api:
             return {"ok": False, "title": "תצוגה מקדימה", "message": f"לא ניתן להציג את ה־PDF.\n{exc}"}
 
     def generate_exam(self, data: dict) -> dict:
+        with self._document_lock:
+            return self._generate_exam(data)
+
+    def _generate_exam(self, data: dict) -> dict:
         self.current_result = None
         self.pdf_bytes = None
         if not self.questions or not self.excel_path:
@@ -327,10 +458,15 @@ class Api:
                     "kind": "warning",
                 }
             return {"ok": True, "pages": pages, "warning": warning, "status": "המבחן נוצר בהצלחה."}
-        except (ExamInputError, ValueError, RuntimeError) as exc:
+        except Exception as exc:
+            logger.exception("Exam generation failed")
             return {"ok": False, "title": "לא ניתן ליצור מבחן", "message": str(exc)}
 
     def save_pdf(self) -> dict:
+        with self._document_lock:
+            return self._save_pdf()
+
+    def _save_pdf(self) -> dict:
         if not self.pdf_bytes or not self.current_result:
             return {"ok": False, "title": "שמירת PDF", "message": "אין כרגע מבחן מוכן לשמירה."}
         try:
@@ -362,6 +498,10 @@ class Api:
         return (name or "מבחן") + ".docx"
 
     def save_word(self) -> dict:
+        with self._document_lock:
+            return self._save_word()
+
+    def _save_word(self) -> dict:
         if not self.current_result or not self.pdf_bytes:
             return {"ok": False, "title": "שמירת Word", "message": "אין כרגע מבחן מוכן לשמירה."}
         try:
@@ -389,6 +529,10 @@ class Api:
             return {"ok": False, "title": "שגיאה בשמירה", "message": f"לא ניתן לשמור את הקובץ.\n{exc}"}
 
     def print_exam(self, printer_name: str = "") -> dict:
+        with self._document_lock:
+            return self._print_exam(printer_name)
+
+    def _print_exam(self, printer_name: str = "") -> dict:
         if not self.pdf_bytes or not self.current_result:
             return {"ok": False, "title": "אין מבחן להדפסה", "message": "תחילה יש ליצור מבחן."}
         if not self.printers:
@@ -404,16 +548,20 @@ class Api:
 
 
 def main() -> None:
+    configure_diagnostics()
+    webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
     api = Api()
     window = webview.create_window(
         APP_NAME, url=str(resource_path("web/index.html")), js_api=api,
-        width=1480, height=920, min_size=(1100, 680), maximized=True,
+        width=1020, height=650, min_size=(820, 520), maximized=True,
         background_color=BG, text_select=False, frameless=True, easy_drag=False,
+        confirm_close=True, localization={"global.quitConfirmation": "האם לסגור את מבחנון?"},
     )
     api.attach_window(window)
     try:
         webview.start(gui="edgechromium", debug=False)
     except Exception as exc:
+        logger.exception("WebView startup or runtime failure")
         import ctypes
         if sys.platform == "win32":
             ctypes.windll.user32.MessageBoxW(
