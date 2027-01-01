@@ -16,7 +16,13 @@ REPLACEMENT = '''
             nonlocal result
             try:
                 value = json.loads(task.Result)
-                result = json.loads(value) if parse_json and value is not None else value
+                result = value
+                if parse_json and value is not None:
+                    try:
+                        result = json.loads(value)
+                    except (TypeError, ValueError):
+                        # Preserve the pinned backend's fallback for non-JSON values.
+                        result = value
             except Exception as exc:
                 diag.warning("WebView2 script completion failed: %s", type(exc).__name__)
             finally:
