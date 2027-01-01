@@ -259,7 +259,7 @@ class Api:
                 return {"ok": False, "message": str(exc)}
 
     def close_window(self):
-        # The native confirmation prevents accidental closes from a stray click.
+        # An explicit close action exits directly; no confirmation dialog.
         try:
             self._window().destroy()
             return {"ok": True}
@@ -556,7 +556,7 @@ def main() -> None:
         APP_NAME, url=str(resource_path("web/index.html")),
         width=1020, height=650, min_size=(820, 520), maximized=True,
         background_color=BG, text_select=False, frameless=True, easy_drag=False,
-        confirm_close=True, localization={"global.quitConfirmation": "האם לסגור את מבחנון?"},
+        confirm_close=False,
     )
     api.attach_window(window)
     window.expose(api.get_initial_state, api.choose_excel, api.reload_excel, api.update_preview, api.generate_exam, api.save_pdf, api.save_word, api.print_exam, api.frontend_ready, api.get_window_state, api.minimize_window, api.toggle_window, api.close_window)

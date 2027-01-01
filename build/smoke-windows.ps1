@@ -11,6 +11,8 @@ public static class MivchanimSmoke {
     public static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, UIntPtr wParam, IntPtr lParam, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll")]
     public static extern bool IsHungAppWindow(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool PostMessage(IntPtr hwnd, uint msg, UIntPtr wParam, IntPtr lParam);
 }
 '@
 function Assert-Responsive($Process) {
@@ -52,6 +54,15 @@ try {
         throw "Runtime diagnostics detected a hang/failure"
     }
     Write-Host 'Packaged GUI initialized and remained responsive for at least 120 seconds.'
+    # WM_CLOSE is the normal Windows close path used by Alt+F4/window controls.
+    $p.Refresh()
+    if (![MivchanimSmoke]::PostMessage($p.MainWindowHandle, 0x0010, [UIntPtr]::Zero, [IntPtr]::Zero)) {
+        throw 'Unable to send native WM_CLOSE to the packaged app.'
+    }
+    if (!$p.WaitForExit(15000)) { throw 'Native WM_CLOSE did not exit within 15s; possible confirmation dialog or shutdown hang.' }
+    if ($p.ExitCode -ne 0) { throw "Native close returned unexpected exit code $($p.ExitCode)" }
+    if ((Get-Content $log -Raw) -notmatch 'WebView loop exited') { throw 'No clean WebView shutdown signal.' }
+    Write-Host 'Native WM_CLOSE exited normally without confirmation.'
 } finally {
     if ($null -ne $p) {
         $p.Refresh()
