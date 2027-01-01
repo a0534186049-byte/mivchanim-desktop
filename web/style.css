@@ -81,3 +81,7 @@
 .hero-heading:before{mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent),linear-gradient(180deg,transparent,#000 13%,#000 86%,transparent);background:linear-gradient(90deg,#1c6a70,#095159 20%,#033e43 50%,#074a50 75%,#125a61)}
 .hero-heading h1{font-size:clamp(34px,6.7vh,72px);transform:translateY(-1%)}
 @media(max-width:700px){.hero-heading h1{font-size:30px}}
+
+/* Preserve the reference artwork, replacing only its old baked-in book. */
+.hero-book-background{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.hero-book-photo{position:absolute;top:-12%;left:50%;height:62%;width:auto;max-width:none;object-fit:contain;transform:translateX(-50%);z-index:2;pointer-events:none;filter:drop-shadow(0 3px 3px rgba(0,0,0,.30))}

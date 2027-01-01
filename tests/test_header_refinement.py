@@ -1,4 +1,5 @@
 import unittest
+import hashlib
 from pathlib import Path
 from PIL import Image
 from xml.etree import ElementTree
@@ -16,7 +17,14 @@ class HeaderRefinementTests(unittest.TestCase):
         self.assertNotIn("brand-logo", header)
         self.assertNotIn("hero-corner-ornament", header)
         self.assertIn('<div class="hero-corner-mask" aria-hidden="true"></div>', header)
-        self.assertNotIn("<svg", header)
+        # The one SVG only masks the previous book footprint: no corner ornament.
+        self.assertEqual(header.count("<svg"), 1)
+        self.assertIn('class="hero-book-background"', header)
+        self.assertIn('class="hero-book-photo" src="img/book.png"', header)
+        self.assertIn("hero-book-photo{position:absolute;", css)
+        self.assertIn("height:62%;width:auto;", css)
+        self.assertEqual(hashlib.sha256((ROOT / "web/img/book.png").read_bytes()).hexdigest(), "0675e26e996a362189ee3c6aec8ba735f67b09ef11925a51e0a4737205ce72db")
+        self.assertEqual(hashlib.sha256((ROOT / "web/img/header-reference.webp").read_bytes()).hexdigest(), "61a94d63256c8fbf55fb5392e0272db89c977ea170f70c85fa3213357d6b22dd")
         self.assertNotIn("hero-corner-mask svg", css)
         self.assertNotIn("https://", header)
         self.assertIn('url("img/header-reference.webp")', css)
