@@ -33,3 +33,19 @@
 /* Subtle ornamental detail in the unused central header space. */
 .hero-content::after{content:"";position:absolute;left:50%;top:50%;width:clamp(72px,12vw,180px);height:38px;transform:translate(-50%,-50%);pointer-events:none;opacity:.48;background:linear-gradient(90deg,transparent,#C8A24A,transparent) center/100% 1px no-repeat,linear-gradient(45deg,transparent 44%,#E8C76A 45%,#E8C76A 55%,transparent 56%) center/12px 12px no-repeat,linear-gradient(-45deg,transparent 44%,#E8C76A 45%,#E8C76A 55%,transparent 56%) center/12px 12px no-repeat;}
 @media(max-width:1250px){.hero-content::after{opacity:.24;width:64px}}
+
+/* Heikhal header: approved art stays local; title and native window buttons are live elements. */
+.hero{flex:0 0 clamp(214px,16.3vw,272px);min-height:clamp(214px,16.3vw,272px);background:#06333a url("img/header-heikhal.webp") center center/100% 100% no-repeat;border-radius:18px 18px 0 0;margin-top:0}
+.hero:before,.hero:after,.hero-content::after{content:none}
+.hero-heikhal-content{height:100%;padding:0;display:block}
+.hero-heading{position:absolute;top:39%;left:50%;transform:translateX(-50%);width:min(60%,720px);text-align:center;direction:rtl;pointer-events:none}
+.hero-heading h1{margin:0;color:#ffedbd;font-family:"Frank Ruhl Libre","David Libre",serif;font-size:clamp(42px,4.6vw,72px);font-weight:900;line-height:1.12;text-shadow:0 2px 1px #ecc363,0 4px 6px #102626,0 7px 14px #042a2d}
+.hero-heading p{margin:10px 0 0;display:flex;justify-content:center}
+.hero-heading p span{display:inline-block;min-width:min(240px,90%);padding:2px 28px 3px;color:#132f32;background:linear-gradient(110deg,#c49a47 0%,#f9e3a8 16%,#ecd197 70%,#cba44e 100%);border:2px solid #c49a42;outline:1px solid #f2dda0;outline-offset:2px;border-radius:13px;font-size:clamp(17px,1.8vw,25px);font-family:"Heebo","Segoe UI",sans-serif;font-weight:800;line-height:1.35;box-shadow:0 4px 9px #001f23b0}
+.window-controls{position:absolute;left:10px;top:7px;z-index:5;display:flex;align-items:center;gap:5px;direction:ltr}
+.window-controls button{width:44px;height:34px;display:grid;place-items:center;border:0;border-radius:8px;color:#fff9ec;background:transparent;font:600 24px/1 "Segoe UI",Arial,sans-serif;transition:background .15s,color .15s}
+.window-controls button:hover{background:rgba(255,250,235,.17)}
+.window-controls .window-close:hover{background:#ab3636;color:white}
+.hero-goldline{height:3px}
+@media(max-width:1120px){.hero{flex-basis:208px;min-height:208px}.hero-heading h1{font-size:48px}.hero-heading p{margin-top:8px}}
+@media(max-width:700px){.hero{flex-basis:185px;min-height:185px;margin-top:0}.hero-heading{top:40%;width:64%}.hero-heading h1{font-size:39px}.hero-heading p span{font-size:16px;padding-inline:15px;min-width:140px}.window-controls button{width:29px;height:27px;font-size:18px}.window-controls{left:5px;top:3px;gap:1px}}

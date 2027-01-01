@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import sys
 
 import webview
@@ -15,6 +16,7 @@ from app_utils import ExamApp, _add_pdf_terminal_periods, _parse_integer_field
 from exam_logic import ExamInputError, ExamResult, format_hebrew_gematria, generate_exam
 from excel_loader import ExcelLoadError, load_questions
 from pdf_builder import build_exam_pdf
+from word_builder import build_exam_docx
 
 APP_NAME = "מבחנון"
 APP_DATA_NAME = "מערכת מבחנים"
@@ -349,6 +351,39 @@ class Api:
             return {
                 "ok": True, "status": "המבחן נשמר בהצלחה.", "title": "נשמר בהצלחה",
                 "message": f"קובץ ה־PDF נשמר בהצלחה:\n{target}",
+            }
+        except Exception as exc:
+            return {"ok": False, "title": "שגיאה בשמירה", "message": f"לא ניתן לשמור את הקובץ.\n{exc}"}
+
+    @staticmethod
+    def _suggested_word_name(result: ExamResult) -> str:
+        name = result.title + ((" – " + result.subtitle) if result.subtitle else "")
+        name = re.sub(r'[\\/:*?"<>|]', "-", name).strip(" .-")
+        return (name or "מבחן") + ".docx"
+
+    def save_word(self) -> dict:
+        if not self.current_result or not self.pdf_bytes:
+            return {"ok": False, "title": "שמירת Word", "message": "אין כרגע מבחן מוכן לשמירה."}
+        try:
+            documents = Path.home() / "Documents"
+            initial_dir = str(documents if documents.is_dir() else Path.home())
+            path = self._window().create_file_dialog(
+                webview.FileDialog.SAVE,
+                directory=initial_dir,
+                save_filename=self._suggested_word_name(self.current_result),
+                file_types=("מסמך Word (*.docx)",),
+            )
+            if not path:
+                return {"ok": False, "cancelled": True}
+            target = path[0] if isinstance(path, (tuple, list)) else path
+            if not str(target).lower().endswith(".docx"):
+                target = str(target) + ".docx"
+            # Use the same approved editable document generator as the original main.
+            word_bytes = build_exam_docx(self.current_result)
+            Path(target).write_bytes(word_bytes)
+            return {
+                "ok": True, "status": "המבחן נשמר כקובץ Word בהצלחה.", "title": "נשמר בהצלחה",
+                "message": f"קובץ ה־Word נשמר בהצלחה:\n{target}",
             }
         except Exception as exc:
             return {"ok": False, "title": "שגיאה בשמירה", "message": f"לא ניתן לשמור את הקובץ.\n{exc}"}

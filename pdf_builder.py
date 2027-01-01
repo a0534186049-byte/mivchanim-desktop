@@ -364,7 +364,7 @@ def _font_scale(paper: str) -> float:
     return 0.90 if paper == "a5" else 1.0
 
 
-def build_exam_pdf(result: ExamResult) -> bytes:
+def layout_exam(result: ExamResult) -> dict:
     regular_font, bold_font = _register_fonts()
     page_size = A4 if result.paper == "a4" else A5
     page_width, page_height = page_size
@@ -411,6 +411,34 @@ def build_exam_pdf(result: ExamResult) -> bytes:
                 pages = []
         if not pages:
             raise RuntimeError("לא ניתן לפרוס את אחת השאלות בעמוד. יש לקצר את נוסח השאלה או התשובות.")
+
+    return {
+        "pages": pages,
+        "page_size": page_size,
+        "page_width": page_width,
+        "page_height": page_height,
+        "margin_x": margin_x,
+        "margin_bottom": margin_bottom,
+        "later_top": later_top,
+        "gutter": gutter,
+        "column_width": column_width,
+        "regular_font": regular_font,
+        "bold_font": bold_font,
+    }
+
+
+def build_exam_pdf(result: ExamResult) -> bytes:
+    # The PDF and editable Word export share this exact layout calculation.
+    layout = layout_exam(result)
+    regular_font = layout["regular_font"]
+    bold_font = layout["bold_font"]
+    page_size = layout["page_size"]
+    page_width = layout["page_width"]
+    page_height = layout["page_height"]
+    margin_x = layout["margin_x"]
+    margin_bottom = layout["margin_bottom"]
+    later_top = layout["later_top"]
+    pages = layout["pages"]
 
     output = BytesIO()
     pdf = canvas.Canvas(output, pagesize=page_size, pageCompression=1)
