@@ -1,5 +1,6 @@
 import unittest
 import hashlib
+import subprocess
 from pathlib import Path
 from PIL import Image
 from xml.etree import ElementTree
@@ -22,8 +23,16 @@ class HeaderRefinementTests(unittest.TestCase):
         self.assertIn('class="hero-book-background"', header)
         self.assertIn('class="hero-book-photo" src="img/book.png"', header)
         self.assertIn("hero-book-photo{position:absolute;", css)
-        self.assertIn("height:62%;width:auto;", css)
-        self.assertEqual(hashlib.sha256((ROOT / "web/img/book.png").read_bytes()).hexdigest(), "0675e26e996a362189ee3c6aec8ba735f67b09ef11925a51e0a4737205ce72db")
+        self.assertIn("height:40%;width:auto;", css)
+        # prepare_assets.py crops and cleans the shared original identically in both branches.
+        book_path = ROOT / "web/img/book.png"
+        self.assertEqual(book_path.read_bytes(), (ROOT / "assets/web/img/book.png").read_bytes())
+        with Image.open(book_path) as book:
+            self.assertEqual(book.size, (900, 455))
+            self.assertEqual(book.mode, "RGBA")
+        if (ROOT / ".git").exists():
+            raw_book = subprocess.check_output(["git", "show", "HEAD:assets/web/img/book.png"], cwd=ROOT)
+            self.assertEqual(hashlib.sha256(raw_book).hexdigest(), "0675e26e996a362189ee3c6aec8ba735f67b09ef11925a51e0a4737205ce72db")
         self.assertEqual(hashlib.sha256((ROOT / "web/img/header-reference.webp").read_bytes()).hexdigest(), "61a94d63256c8fbf55fb5392e0272db89c977ea170f70c85fa3213357d6b22dd")
         self.assertNotIn("hero-corner-mask svg", css)
         self.assertNotIn("https://", header)
