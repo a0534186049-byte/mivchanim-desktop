@@ -10,6 +10,10 @@
   let generated = false;
   let debounceHandle = null;
   let previewRequest = 0;
+  let activePreview = Promise.resolve();
+  let creating = false;
+  let invalidatedWhileCreating = false;
+  let windowControlBusy = false;
   let categoryDropdown;
   let modeDropdown;
 
@@ -74,21 +78,29 @@
       paper: data.paper
     };
   }
-  async function refreshPreview() {
-    if (!api) return;
+  function refreshPreview() {
+    if (!api || creating) return Promise.resolve();
     const request = ++previewRequest;
-    try {
-      const result = await api.update_preview(currentPreviewData());
-      if (request !== previewRequest) return;
-      if (result && result.ok) renderPages(result.pages);
-      else if (result) showDialog(result.title || "תצוגה מקדימה", result.message || "לא ניתן לעדכן את התצוגה.", "error");
-    } catch (error) {
-      if (request === previewRequest) showDialog("תצוגה מקדימה", String(error), "error");
-    }
+    const snapshot = currentPreviewData();
+    // Never let multiple native PDF preview requests run concurrently.
+    activePreview = activePreview.catch(() => {}).then(async () => {
+      if (request !== previewRequest || creating) return;
+      try {
+        const result = await api.update_preview(snapshot);
+        if (request !== previewRequest) return;
+        if (result && result.ok) renderPages(result.pages);
+        else if (result) showDialog(result.title || "תצוגה מקדימה", result.message || "לא ניתן לעדכן את התצוגה.", "error");
+      } catch (error) {
+        if (request === previewRequest) showDialog("תצוגה מקדימה", String(error), "error");
+      }
+    });
+    return activePreview;
   }
   function invalidateExam() {
     setGenerated(false);
     clearTimeout(debounceHandle);
+    ++previewRequest;
+    if (creating) { invalidatedWhileCreating = true; return; }
     debounceHandle = setTimeout(refreshPreview, 300);
   }
   function updateCountsVisibility() {
@@ -275,16 +287,24 @@
     finally { setBusy($("reload-file"), false); }
   }
   async function createExam() {
+    if (creating) return;
+    creating = true;
+    invalidatedWhileCreating = false;
+    clearTimeout(debounceHandle);
+    ++previewRequest;
+    setGenerated(false);
     setBusy($("create-button"), true);
     try {
+      await activePreview.catch(() => {});
       const result = await api.generate_exam({ ...data });
       if (!result || !result.ok) {
         setGenerated(false);
         showDialog(result?.title || "לא ניתן ליצור מבחן", result?.message || "אירעה שגיאה ביצירת המבחן.", "error");
         setStatus("יצירת המבחן לא הושלמה.");
-        await refreshPreview();
+        invalidatedWhileCreating = true;
         return;
       }
+      if (invalidatedWhileCreating) return;
       renderPages(result.pages);
       setGenerated(true);
       setStatus(result.status || "המבחן נוצר בהצלחה.");
@@ -293,7 +313,14 @@
       setGenerated(false);
       showDialog("לא ניתן ליצור מבחן", String(error), "error");
       setStatus("יצירת המבחן לא הושלמה.");
-    } finally { setBusy($("create-button"), false); }
+    } finally {
+      creating = false;
+      setBusy($("create-button"), false);
+      if (invalidatedWhileCreating) {
+        setGenerated(false);
+        await refreshPreview();
+      }
+    }
   }
   async function savePdf() {
     if (!generated) return;
@@ -330,6 +357,53 @@
       } else showDialog(result?.title || "שגיאה בהדפסה", result?.message || "לא ניתן להדפיס את המבחן.", "error");
     } catch (error) { showDialog("שגיאה בהדפסה", String(error), "error"); }
     finally { $("print-button").disabled = !generated; $("print-button").classList.remove("busy"); }
+  }
+
+  function syncWindowButton(result) {
+    if (!result?.ok) return;
+    const button = $("window-toggle");
+    button.textContent = result.maximized ? "❐" : "□";
+    button.title = result.maximized ? "שחזר חלון" : "הגדל חלון";
+    button.setAttribute("aria-label", button.title);
+  }
+  function setupWindowControls() {
+    const controls = [
+      [$("window-close"), "close_window"],
+      [$("window-toggle"), "toggle_window"],
+      [$("window-minimize"), "minimize_window"]
+    ];
+    for (const [button, method] of controls) {
+      button.disabled = false;
+      button.addEventListener("mousedown", event => event.stopPropagation());
+      button.addEventListener("click", async event => {
+        event.stopPropagation();
+        if (!api || windowControlBusy) return;
+        windowControlBusy = true;
+        controls.forEach(([b]) => { b.disabled = true; });
+        try {
+          const result = await api[method]();
+          if (result?.ok === false) showDialog("פעולת חלון", result.message || "לא ניתן לשנות את מצב החלון.", "error");
+          else syncWindowButton(result);
+        } catch (error) { showDialog("פעולת חלון", String(error), "error"); }
+        finally {
+          // Prevent rapid repeated state transitions while Windows is resizing.
+          setTimeout(() => {
+            windowControlBusy = false;
+            controls.forEach(([b]) => { b.disabled = false; });
+          }, 180);
+        }
+      });
+    }
+    let stateTimer;
+    const sync = () => {
+      if (windowControlBusy || !api || !api.get_window_state) return;
+      api.get_window_state().then(syncWindowButton).catch(() => {});
+    };
+    window.addEventListener("resize", () => {
+      clearTimeout(stateTimer);
+      stateTimer = setTimeout(sync, 180);
+    });
+    sync();
   }
 
   function initialize(state) {
@@ -371,8 +445,10 @@
       if (started || !window.pywebview || !window.pywebview.api) return;
       started = true;
       api = window.pywebview.api;
+      setupWindowControls();
       const state = await api.get_initial_state();
       initialize(state || {});
+      api.frontend_ready().catch(() => {});
       if (state && state.startup_error) {
         showDialog(
           state.startup_error.title || "שגיאה בטעינת Excel",

@@ -134,26 +134,25 @@ shutil.copyfile(book_png, web_book)
 if not web_book.is_file() or web_book.stat().st_size != book_png.stat().st_size:
     raise RuntimeError("The cleaned transparent book image was not copied into web/img.")
 
-# Build both the executable and installer icons from the exact supplied Design A logo.
+# Build both the executable and installer icons from the branch-specific approved logo.
 logo_png = ASSETS / "logo.png"
 if not logo_png.is_file():
-    raise RuntimeError("Missing assets/logo.png; the original Design A logo must be committed.")
+    raise RuntimeError("Missing assets/logo.png; the approved application logo must be committed.")
 
 icon_path = ASSETS / "mivchanim.ico"
-if not icon_path.is_file():
-    with Image.open(logo_png) as source_logo:
-        logo = source_logo.convert("RGBA")
-        # The approved raster logo is 128px; upscale once for the 256px icon layer.
-        if logo.size != (256, 256):
-            logo = logo.resize((256, 256), Image.Resampling.LANCZOS)
-        logo.save(
-            icon_path,
-            format="ICO",
-            sizes=[
-                (16, 16), (24, 24), (32, 32), (48, 48),
-                (64, 64), (128, 128), (256, 256),
-            ],
-        )
+with Image.open(logo_png) as source_logo:
+    logo = source_logo.convert("RGBA")
+    # Preserve the 256px icon layer and make every smaller size from this source.
+    if logo.size != (256, 256):
+        logo = logo.resize((256, 256), Image.Resampling.LANCZOS)
+    logo.save(
+        icon_path,
+        format="ICO",
+        sizes=[
+            (16, 16), (24, 24), (32, 32), (48, 48),
+            (64, 64), (128, 128), (256, 256),
+        ],
+    )
 
 expected_icon_sizes = {(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)}
 with Image.open(icon_path) as application_icon:
@@ -164,4 +163,4 @@ if not expected_icon_sizes.issubset(actual_icon_sizes):
         "and rebuild it from the approved assets/logo.png."
     )
 
-print(f"Prepared local fonts, transparent book image, and Design A application icon in {ASSETS}")
+print(f"Prepared local fonts, transparent book image, and application icon in {ASSETS}")

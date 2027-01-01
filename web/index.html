@@ -11,18 +11,45 @@
 <body>
   <div class="app-shell">
     <header class="hero">
-      <div class="hero-content">
-        <div class="brand">
-          <img class="brand-logo" src="img/logo.svg" alt="">
-          <div class="brand-copy">
-            <div class="siyada">בס״ד</div>
-            <h1>מבחנון</h1>
-            <p>בונים מבחן מתוך מאגר השאלות שלכם</p>
-          </div>
-        </div>
-        <div class="book-display" aria-hidden="true">
-          <div class="book-glow"></div>
-          <div class="book-placeholder"><img class="book-photo" src="img/book.png" alt=""></div>
+      <div class="header-drag pywebview-drag-region" aria-hidden="true"></div>
+      <div class="window-controls" dir="ltr">
+        <button id="window-close" type="button" aria-label="סגור" title="סגור" class="window-close" disabled>×</button>
+        <button id="window-toggle" type="button" aria-label="הגדל או שחזר" title="הגדל או שחזר" disabled>□</button>
+        <button id="window-minimize" type="button" aria-label="מזער" title="מזער" disabled>−</button>
+      </div>
+      <div class="hero-corner-mask" aria-hidden="true"></div>
+      <!-- Mask only the old illustrated book baked into the unchanged hall artwork. -->
+      <svg class="hero-book-background" viewBox="0 0 1536 245" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="book-roof" x1="0" x2="1" y1="0" y2="0">
+            <stop stop-color="#78a5a5"/><stop offset=".5" stop-color="#569195"/><stop offset="1" stop-color="#65999a"/>
+          </linearGradient>
+          <linearGradient id="book-roof-shade" x1="0" x2="0" y1="0" y2="1">
+            <stop stop-color="#172f32" stop-opacity="0"/><stop offset=".37" stop-color="#172f32" stop-opacity=".02"/><stop offset=".76" stop-color="#172f32" stop-opacity=".35"/><stop offset="1" stop-color="#172f32" stop-opacity=".46"/>
+          </linearGradient>
+          <linearGradient id="book-teal" x1="0" x2="1" y1="0" y2="0">
+            <stop stop-color="#064a4b"/><stop offset=".5" stop-color="#033f43"/><stop offset="1" stop-color="#023638"/>
+          </linearGradient>
+          <filter id="book-mask-feather" x="-10%" y="-15%" width="120%" height="130%">
+            <feGaussianBlur stdDeviation="3"/>
+          </filter>
+          <mask id="book-old-footprint" maskUnits="userSpaceOnUse" x="620" y="0" width="300" height="125" style="mask-type:luminance">
+            <path fill="white" filter="url(#book-mask-feather)" d="M638 112 L663 27 Q675 19 685 21 L687 7 Q731 1 768 4 Q810 1 858 7 L869 22 Q882 22 889 29 L902 112 Z"/>
+          </mask>
+        </defs>
+        <g mask="url(#book-old-footprint)">
+          <rect x="620" y="0" width="300" height="125" fill="url(#book-roof)"/>
+          <rect x="620" y="0" width="300" height="75" fill="url(#book-roof-shade)"/>
+          <path d="M610 74 C720 44 824 43 927 72 L926 125 L610 125 Z" fill="url(#book-teal)"/>
+          <path d="M610 74 C720 44 824 43 927 72" fill="none" stroke="#806942" stroke-width="5.2"/>
+          <path d="M610 73 C720 43 824 42 927 71" fill="none" stroke="#f2e6a6" stroke-width="2.8"/>
+        </g>
+      </svg>
+      <img class="hero-book-photo" src="img/book.png" alt="" aria-hidden="true">
+      <div class="hero-content hero-heikhal-content">
+        <div class="hero-heading">
+          <h1>מבחנון</h1>
+          <p><span class="sr-only">יצירת מבחנים</span></p>
         </div>
       </div>
       <div class="hero-goldline"></div>
