@@ -84,4 +84,4 @@
 
 /* Preserve the reference artwork, replacing only its old baked-in book. */
 .hero-book-background{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
-.hero-book-photo{position:absolute;top:1.5%;left:50%;height:40%;width:auto;max-width:none;object-fit:contain;transform:translateX(-50%);z-index:2;pointer-events:none;filter:drop-shadow(0 3px 3px rgba(0,0,0,.30))}
+.hero-book-photo{position:absolute;top:2.5%;left:50%;height:44.5%;width:auto;max-width:none;object-fit:contain;transform:translateX(-50%);z-index:3;pointer-events:none;filter:drop-shadow(0 3px 3px rgba(0,0,0,.30))}

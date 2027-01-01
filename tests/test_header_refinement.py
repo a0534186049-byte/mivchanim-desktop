@@ -23,7 +23,8 @@ class HeaderRefinementTests(unittest.TestCase):
         self.assertIn('class="hero-book-background"', header)
         self.assertIn('class="hero-book-photo" src="img/book.png"', header)
         self.assertIn("hero-book-photo{position:absolute;", css)
-        self.assertIn("height:40%;width:auto;", css)
+        self.assertIn("top:2.5%;left:50%;height:44.5%;width:auto;", css)
+        self.assertIn("transform:translateX(-50%);z-index:3;pointer-events:none;", css)
         # prepare_assets.py crops and cleans the shared original identically in both branches.
         book_path = ROOT / "web/img/book.png"
         self.assertEqual(book_path.read_bytes(), (ROOT / "assets/web/img/book.png").read_bytes())
