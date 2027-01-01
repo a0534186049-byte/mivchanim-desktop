@@ -448,6 +448,7 @@
       setupWindowControls();
       const state = await api.get_initial_state();
       initialize(state || {});
+      api.frontend_ready().catch(() => {});
       if (state && state.startup_error) {
         showDialog(
           state.startup_error.title || "שגיאה בטעינת Excel",

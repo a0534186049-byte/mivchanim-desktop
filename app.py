@@ -3,9 +3,6 @@ from __future__ import annotations
 import base64
 from io import BytesIO
 import json
-import logging
-import faulthandler
-from logging.handlers import RotatingFileHandler
 import threading
 import os
 from pathlib import Path
@@ -14,6 +11,7 @@ import re
 import sys
 
 import webview
+from stability import configure_diagnostics, logger, start_window_watchdog, stop_window_watchdog
 
 from app_utils import ExamApp, _add_pdf_terminal_periods, _parse_integer_field
 
@@ -25,8 +23,6 @@ from word_builder import build_exam_docx
 APP_NAME = "מבחנון"
 APP_DATA_NAME = "מערכת מבחנים"
 BG = "#082A32"
-logger = logging.getLogger("mivchanim")
-_fault_log = None
 
 
 def resource_path(relative: str) -> Path:
@@ -43,42 +39,37 @@ def settings_path() -> Path:
 
 
 
-def configure_diagnostics() -> None:
-    """Keep local crash evidence; never upload logs or workbook contents."""
-    global _fault_log
-    try:
-        directory = settings_path().parent
-        handler = RotatingFileHandler(directory / "מבחנון-errors.log", maxBytes=512_000, backupCount=2, encoding="utf-8")
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-        logger.setLevel(logging.INFO)
-        logger.addHandler(handler)
-        fault_path = directory / "מבחנון-crash.log"
-        if fault_path.exists() and fault_path.stat().st_size:
-            fault_path.replace(directory / "מבחנון-crash-previous.log")
-        _fault_log = fault_path.open("w", encoding="utf-8")
-        faulthandler.enable(_fault_log, all_threads=True)
-        def on_exception(exc_type, exc, traceback):
-            logger.error("Unhandled application exception", exc_info=(exc_type, exc, traceback))
-        sys.excepthook = on_exception
-        threading.excepthook = lambda args: on_exception(args.exc_type, args.exc_value, args.exc_traceback)
-        logger.info("Application started")
-    except Exception:
-        # Diagnostics must never prevent the user from launching the application.
-        pass
-
-
 def native_window_state(window):
-    """Read the actual Win32 state, not a guessed toggle flag."""
+    """Query Win32 directly; don't access a WinForms Handle from a JS worker."""
     if sys.platform != "win32":
         return None
     try:
         import ctypes
         from ctypes import wintypes
-        native = getattr(window, "native", None)
-        if native is None:
-            return None
-        hwnd = native.Handle.ToInt64()
         user32 = ctypes.WinDLL("user32", use_last_error=True)
+        callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.EnumWindows.argtypes = [callback_type, wintypes.LPARAM]
+        user32.EnumWindows.restype = wintypes.BOOL
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+        user32.GetWindow.restype = wintypes.HWND
+        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+        user32.IsWindowVisible.restype = wintypes.BOOL
+        handles = []
+        @callback_type
+        def collect(hwnd, _):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            # Main visible, unowned window of this process rather than modal dialogs.
+            if pid.value == os.getpid() and user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, 4):
+                handles.append(hwnd)
+            return True
+
+        user32.EnumWindows(collect, 0)
+        if not handles:
+            return None
+        hwnd = handles[0]
         user32.IsZoomed.argtypes = [wintypes.HWND]
         user32.IsZoomed.restype = wintypes.BOOL
         user32.IsIconic.argtypes = [wintypes.HWND]
@@ -156,11 +147,19 @@ def print_pdf_bytes(pdf_bytes: bytes, printer_name: str, paper: str) -> None:
         for page in document:
             page_width, page_height = page.get_size()
             scale = min(printable_width / page_width, printable_height / page_height)
-            bitmap = page.render(scale=scale, rotation=0).to_pil().convert("RGB")
-            dib = ImageWin.Dib(bitmap)
-            dc.StartPage()
-            dib.draw(dc.GetHandleOutput(), (0, 0, printable_width, printable_height))
-            dc.EndPage()
+            native_bitmap = page.render(scale=scale, rotation=0)
+            try:
+                image = native_bitmap.to_pil().convert("RGB")
+                try:
+                    dib = ImageWin.Dib(image)
+                    dc.StartPage()
+                    dib.draw(dc.GetHandleOutput(), (0, 0, printable_width, printable_height))
+                    dc.EndPage()
+                finally:
+                    image.close()
+            finally:
+                native_bitmap.close()
+                page.close()
         dc.EndDoc()
         started = False
     except Exception:
@@ -182,7 +181,7 @@ class Api:
     """Bridge between the local HTML interface and the existing exam engine."""
 
     def __init__(self) -> None:
-        self.window = None
+        self._window_ref = None
         self._document_lock = threading.RLock()
         self._window_lock = threading.Lock()
         self._window_state = "maximized"
@@ -192,10 +191,12 @@ class Api:
         self.excel_path: str | None = None
         self.current_result: ExamResult | None = None
         self.pdf_bytes: bytes | None = None
+        logger.info("Printer discovery started")
         self.printers, self.default_printer = get_installed_printers()
+        logger.info("Printer discovery completed")
 
     def attach_window(self, window) -> None:
-        self.window = window
+        self._window_ref = window
         # Track changes initiated by the taskbar, keyboard, or the OS as well.
         events = getattr(window, "events", None)
         if events is not None:
@@ -205,23 +206,23 @@ class Api:
             events.closed += self._on_closed
 
     def _on_maximized(self):
-        self._window_state = native_window_state(self.window) or "maximized"
+        self._window_state = native_window_state(self._window_ref) or "maximized"
 
     def _on_restored(self):
-        self._window_state = native_window_state(self.window) or "normal"
+        self._window_state = native_window_state(self._window_ref) or "normal"
 
     def _on_minimized(self):
-        self._window_state = native_window_state(self.window) or "minimized"
+        self._window_state = native_window_state(self._window_ref) or "minimized"
 
     def _on_closed(self):
         logger.info("Window closed normally")
 
     def _window(self):
-        if self.window is None:
-            self.window = webview.active_window()
-        if self.window is None:
+        if self._window_ref is None:
+            self._window_ref = webview.active_window()
+        if self._window_ref is None:
             raise RuntimeError("חלון התוכנה אינו זמין.")
-        return self.window
+        return self._window_ref
 
     def get_window_state(self):
         try:
@@ -287,7 +288,12 @@ class Api:
             "status": f"נטענו {len(self.questions)} שאלות." if self.questions else "בחר קובץ Excel כדי להתחיל.",
         }
 
+    def frontend_ready(self) -> dict:
+        logger.info("Frontend initialized")
+        return {"ok": True}
+
     def get_initial_state(self) -> dict:
+        logger.info("Initial state started")
         state = self._state()
         saved_path = self.settings.get("last_excel")
         if saved_path and Path(saved_path).is_file():
@@ -310,13 +316,10 @@ class Api:
             "range2_from": "", "range2_to": "", "paper": "a4",
         })
         state["pages"] = preview.get("pages", [])
+        logger.info("Initial state ready")
         return state
 
     def choose_excel(self) -> dict:
-        with self._document_lock:
-            return self._choose_excel()
-
-    def _choose_excel(self) -> dict:
         try:
             selected = self._window().create_file_dialog(
                 webview.FileDialog.OPEN, allow_multiple=False,
@@ -325,7 +328,8 @@ class Api:
             if not selected:
                 return {"ok": False, "cancelled": True}
             path = selected[0] if isinstance(selected, (tuple, list)) else selected
-            result = self._load_excel(str(path))
+            with self._document_lock:
+                result = self._load_excel(str(path))
             result["status"] = f"נטענו {len(self.questions)} שאלות."
             return result
         except Exception as exc:
@@ -464,10 +468,8 @@ class Api:
 
     def save_pdf(self) -> dict:
         with self._document_lock:
-            return self._save_pdf()
-
-    def _save_pdf(self) -> dict:
-        if not self.pdf_bytes or not self.current_result:
+            pdf_bytes, result = self.pdf_bytes, self.current_result
+        if not pdf_bytes or not result:
             return {"ok": False, "title": "שמירת PDF", "message": "אין כרגע מבחן מוכן לשמירה."}
         try:
             documents = Path.home() / "Documents"
@@ -475,7 +477,7 @@ class Api:
             path = self._window().create_file_dialog(
                 webview.FileDialog.SAVE,
                 directory=initial_dir,
-                save_filename=ExamApp._suggested_pdf_name(self.current_result),
+                save_filename=ExamApp._suggested_pdf_name(result),
                 file_types=("PDF file (*.pdf)",),
             )
             if not path:
@@ -483,7 +485,7 @@ class Api:
             target = path[0] if isinstance(path, (tuple, list)) else path
             if not str(target).lower().endswith(".pdf"):
                 target = str(target) + ".pdf"
-            Path(target).write_bytes(self.pdf_bytes)
+            Path(target).write_bytes(pdf_bytes)
             return {
                 "ok": True, "status": "המבחן נשמר בהצלחה.", "title": "נשמר בהצלחה",
                 "message": f"קובץ ה־PDF נשמר בהצלחה:\n{target}",
@@ -499,10 +501,8 @@ class Api:
 
     def save_word(self) -> dict:
         with self._document_lock:
-            return self._save_word()
-
-    def _save_word(self) -> dict:
-        if not self.current_result or not self.pdf_bytes:
+            result, pdf_bytes = self.current_result, self.pdf_bytes
+        if not result or not pdf_bytes:
             return {"ok": False, "title": "שמירת Word", "message": "אין כרגע מבחן מוכן לשמירה."}
         try:
             documents = Path.home() / "Documents"
@@ -510,7 +510,7 @@ class Api:
             path = self._window().create_file_dialog(
                 webview.FileDialog.SAVE,
                 directory=initial_dir,
-                save_filename=self._suggested_word_name(self.current_result),
+                save_filename=self._suggested_word_name(result),
                 file_types=("מסמך Word (*.docx)",),
             )
             if not path:
@@ -519,7 +519,7 @@ class Api:
             if not str(target).lower().endswith(".docx"):
                 target = str(target) + ".docx"
             # Use the same approved editable document generator as the original main.
-            word_bytes = build_exam_docx(self.current_result)
+            word_bytes = build_exam_docx(result)
             Path(target).write_bytes(word_bytes)
             return {
                 "ok": True, "status": "המבחן נשמר כקובץ Word בהצלחה.", "title": "נשמר בהצלחה",
@@ -548,18 +548,22 @@ class Api:
 
 
 def main() -> None:
-    configure_diagnostics()
+    configure_diagnostics(settings_path().parent)
     webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
     api = Api()
     window = webview.create_window(
-        APP_NAME, url=str(resource_path("web/index.html")), js_api=api,
+        APP_NAME, url=str(resource_path("web/index.html")),
         width=1020, height=650, min_size=(820, 520), maximized=True,
         background_color=BG, text_select=False, frameless=True, easy_drag=False,
         confirm_close=True, localization={"global.quitConfirmation": "האם לסגור את מבחנון?"},
     )
     api.attach_window(window)
+    window.expose(api.get_initial_state, api.choose_excel, api.reload_excel, api.update_preview, api.generate_exam, api.save_pdf, api.save_word, api.print_exam, api.frontend_ready, api.get_window_state, api.minimize_window, api.toggle_window, api.close_window)
+    window.events.closed += stop_window_watchdog
+    start_window_watchdog()
     try:
         webview.start(gui="edgechromium", debug=False)
+        logger.info("WebView loop exited")
     except Exception as exc:
         logger.exception("WebView startup or runtime failure")
         import ctypes
