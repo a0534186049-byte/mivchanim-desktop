@@ -8,8 +8,10 @@ from pathlib import Path
 import random
 import re
 import sys
+import threading
 
 import webview
+from stability import configure_diagnostics, logger, start_window_watchdog, stop_window_watchdog
 
 from app_utils import ExamApp, _add_pdf_terminal_periods, _parse_integer_field
 
@@ -102,11 +104,19 @@ def print_pdf_bytes(pdf_bytes: bytes, printer_name: str, paper: str) -> None:
         for page in document:
             page_width, page_height = page.get_size()
             scale = min(printable_width / page_width, printable_height / page_height)
-            bitmap = page.render(scale=scale, rotation=0).to_pil().convert("RGB")
-            dib = ImageWin.Dib(bitmap)
-            dc.StartPage()
-            dib.draw(dc.GetHandleOutput(), (0, 0, printable_width, printable_height))
-            dc.EndPage()
+            native_bitmap = page.render(scale=scale, rotation=0)
+            try:
+                image = native_bitmap.to_pil().convert("RGB")
+                try:
+                    dib = ImageWin.Dib(image)
+                    dc.StartPage()
+                    dib.draw(dc.GetHandleOutput(), (0, 0, printable_width, printable_height))
+                    dc.EndPage()
+                finally:
+                    image.close()
+            finally:
+                native_bitmap.close()
+                page.close()
         dc.EndDoc()
         started = False
     except Exception:
@@ -128,24 +138,27 @@ class Api:
     """Bridge between the local HTML interface and the existing exam engine."""
 
     def __init__(self) -> None:
-        self.window = None
+        self._document_lock = threading.RLock()
+        self._window_ref = None
         self.settings = load_settings()
         self.questions = []
         self.categories: list[str] = []
         self.excel_path: str | None = None
         self.current_result: ExamResult | None = None
         self.pdf_bytes: bytes | None = None
+        logger.info("Printer discovery started")
         self.printers, self.default_printer = get_installed_printers()
+        logger.info("Printer discovery completed")
 
     def attach_window(self, window) -> None:
-        self.window = window
+        self._window_ref = window
 
     def _window(self):
-        if self.window is None:
-            self.window = webview.active_window()
-        if self.window is None:
+        if self._window_ref is None:
+            self._window_ref = webview.active_window()
+        if self._window_ref is None:
             raise RuntimeError("חלון התוכנה אינו זמין.")
-        return self.window
+        return self._window_ref
 
     def _load_excel(self, path: str, preserve_category: str = "") -> dict:
         questions, categories, status = load_questions(path)
@@ -168,7 +181,12 @@ class Api:
             "status": f"נטענו {len(self.questions)} שאלות." if self.questions else "בחר קובץ Excel כדי להתחיל.",
         }
 
+    def frontend_ready(self) -> dict:
+        logger.info("Frontend initialized")
+        return {"ok": True}
+
     def get_initial_state(self) -> dict:
+        logger.info("Initial state started")
         state = self._state()
         saved_path = self.settings.get("last_excel")
         if saved_path and Path(saved_path).is_file():
@@ -191,6 +209,7 @@ class Api:
             "range2_from": "", "range2_to": "", "paper": "a4",
         })
         state["pages"] = preview.get("pages", [])
+        logger.info("Initial state ready")
         return state
 
     def choose_excel(self) -> dict:
@@ -202,13 +221,18 @@ class Api:
             if not selected:
                 return {"ok": False, "cancelled": True}
             path = selected[0] if isinstance(selected, (tuple, list)) else selected
-            result = self._load_excel(str(path))
+            with self._document_lock:
+                result = self._load_excel(str(path))
             result["status"] = f"נטענו {len(self.questions)} שאלות."
             return result
         except Exception as exc:
             return {"ok": False, "title": "שגיאה בטעינת Excel", "message": str(exc)}
 
     def reload_excel(self, selected_category: str = "") -> dict:
+        with self._document_lock:
+            return self._reload_excel(selected_category)
+
+    def _reload_excel(self, selected_category: str = "") -> dict:
         if not self.excel_path:
             return {
                 "ok": False, "title": "לא נבחר קובץ Excel",
@@ -242,16 +266,31 @@ class Api:
         document = pdfium.PdfDocument(pdf_bytes)
         pages: list[str] = []
         try:
-            for page in document:
-                rendered = page.render(scale=2.0).to_pil().convert("RGB")
-                buffer = BytesIO()
-                rendered.save(buffer, format="PNG", optimize=True)
-                pages.append(base64.b64encode(buffer.getvalue()).decode("ascii"))
+            for index in range(len(document)):
+                page = document[index]
+                try:
+                    bitmap = page.render(scale=2.0)
+                    try:
+                        rendered = bitmap.to_pil().convert("RGB")
+                        try:
+                            buffer = BytesIO()
+                            rendered.save(buffer, format="PNG", optimize=True)
+                            pages.append(base64.b64encode(buffer.getvalue()).decode("ascii"))
+                        finally:
+                            rendered.close()
+                    finally:
+                        bitmap.close()
+                finally:
+                    page.close()
         finally:
             document.close()
         return pages
 
     def update_preview(self, data: dict) -> dict:
+        with self._document_lock:
+            return self._update_preview(data)
+
+    def _update_preview(self, data: dict) -> dict:
         self.current_result = None
         self.pdf_bytes = None
         paper = data.get("paper", "a4")
@@ -271,6 +310,10 @@ class Api:
             return {"ok": False, "title": "תצוגה מקדימה", "message": f"לא ניתן להציג את ה־PDF.\n{exc}"}
 
     def generate_exam(self, data: dict) -> dict:
+        with self._document_lock:
+            return self._generate_exam(data)
+
+    def _generate_exam(self, data: dict) -> dict:
         self.current_result = None
         self.pdf_bytes = None
         if not self.questions or not self.excel_path:
@@ -316,7 +359,9 @@ class Api:
             return {"ok": False, "title": "לא ניתן ליצור מבחן", "message": str(exc)}
 
     def save_pdf(self) -> dict:
-        if not self.pdf_bytes or not self.current_result:
+        with self._document_lock:
+            pdf_bytes, result = self.pdf_bytes, self.current_result
+        if not pdf_bytes or not result:
             return {"ok": False, "title": "שמירת PDF", "message": "אין כרגע מבחן מוכן לשמירה."}
         try:
             documents = Path.home() / "Documents"
@@ -324,7 +369,7 @@ class Api:
             path = self._window().create_file_dialog(
                 webview.FileDialog.SAVE,
                 directory=initial_dir,
-                save_filename=ExamApp._suggested_pdf_name(self.current_result),
+                save_filename=ExamApp._suggested_pdf_name(result),
                 file_types=("PDF file (*.pdf)",),
             )
             if not path:
@@ -332,7 +377,7 @@ class Api:
             target = path[0] if isinstance(path, (tuple, list)) else path
             if not str(target).lower().endswith(".pdf"):
                 target = str(target) + ".pdf"
-            Path(target).write_bytes(self.pdf_bytes)
+            Path(target).write_bytes(pdf_bytes)
             return {
                 "ok": True, "status": "המבחן נשמר בהצלחה.", "title": "נשמר בהצלחה",
                 "message": f"קובץ ה־PDF נשמר בהצלחה:\n{target}",
@@ -347,7 +392,9 @@ class Api:
         return (name or "מבחן") + ".docx"
 
     def save_word(self) -> dict:
-        if not self.current_result or not self.pdf_bytes:
+        with self._document_lock:
+            result, pdf_bytes = self.current_result, self.pdf_bytes
+        if not result or not pdf_bytes:
             return {"ok": False, "title": "שמירת Word", "message": "אין כרגע מבחן מוכן לשמירה."}
         try:
             documents = Path.home() / "Documents"
@@ -355,7 +402,7 @@ class Api:
             path = self._window().create_file_dialog(
                 webview.FileDialog.SAVE,
                 directory=initial_dir,
-                save_filename=self._suggested_word_name(self.current_result),
+                save_filename=self._suggested_word_name(result),
                 file_types=("מסמך Word (*.docx)",),
             )
             if not path:
@@ -364,7 +411,7 @@ class Api:
             if not str(target).lower().endswith(".docx"):
                 target = str(target) + ".docx"
             # Use the same approved editable document generator as the original main.
-            word_bytes = build_exam_docx(self.current_result)
+            word_bytes = build_exam_docx(result)
             Path(target).write_bytes(word_bytes)
             return {
                 "ok": True, "status": "המבחן נשמר כקובץ Word בהצלחה.", "title": "נשמר בהצלחה",
@@ -374,6 +421,10 @@ class Api:
             return {"ok": False, "title": "שגיאה בשמירה", "message": f"לא ניתן לשמור את הקובץ.\n{exc}"}
 
     def print_exam(self, printer_name: str = "") -> dict:
+        with self._document_lock:
+            return self._print_exam(printer_name)
+
+    def _print_exam(self, printer_name: str = "") -> dict:
         if not self.pdf_bytes or not self.current_result:
             return {"ok": False, "title": "אין מבחן להדפסה", "message": "תחילה יש ליצור מבחן."}
         if not self.printers:
@@ -389,15 +440,20 @@ class Api:
 
 
 def main() -> None:
+    configure_diagnostics(settings_path().parent)
     api = Api()
     window = webview.create_window(
-        APP_NAME, url=str(resource_path("web/index.html")), js_api=api,
+        APP_NAME, url=str(resource_path("web/index.html")),
         width=1480, height=920, min_size=(1100, 680), maximized=True,
         background_color=BG, text_select=False,
     )
     api.attach_window(window)
+    window.expose(api.get_initial_state, api.choose_excel, api.reload_excel, api.update_preview, api.generate_exam, api.save_pdf, api.save_word, api.print_exam, api.frontend_ready)
+    window.events.closed += stop_window_watchdog
+    start_window_watchdog()
     try:
         webview.start(gui="edgechromium", debug=False)
+        logger.info("WebView loop exited")
     except Exception as exc:
         import ctypes
         if sys.platform == "win32":
