@@ -519,7 +519,8 @@ class Api:
             if not str(target).lower().endswith(".docx"):
                 target = str(target) + ".docx"
             # Use the same approved editable document generator as the original main.
-            word_bytes = build_exam_docx(result)
+            with self._document_lock:
+                word_bytes = build_exam_docx(result)
             Path(target).write_bytes(word_bytes)
             return {
                 "ok": True, "status": "המבחן נשמר כקובץ Word בהצלחה.", "title": "נשמר בהצלחה",
