@@ -26,13 +26,19 @@ class Generic:
 
 
 class FakeTask:
-    def __init__(self, fault=False):
+    def __init__(self, fault=False, raw=False, payload=None):
         self.fault = fault
+        self.raw = raw
+        self.payload = payload
 
     @property
     def Result(self):
         if self.fault:
             raise RuntimeError("synthetic failed task")
+        if self.payload is not None:
+            return self.payload
+        if self.raw:
+            return json.dumps({"ok": True})
         return json.dumps(json.dumps({"ok": True}))
 
     def ContinueWith(self, callback, _scheduler):
@@ -42,9 +48,11 @@ class FakeTask:
 class FakeView:
     IsDisposed = False
 
-    def __init__(self, invoke_required=True, fault=False):
+    def __init__(self, invoke_required=True, fault=False, raw=False, payload=None):
         self.InvokeRequired = invoke_required
         self.fault = fault
+        self.raw = raw
+        self.payload = payload
         self.scheduled = 0
 
     def BeginInvoke(self, callback):
@@ -52,7 +60,7 @@ class FakeView:
         callback()
 
     def ExecuteScriptAsync(self, _script):
-        return FakeTask(self.fault)
+        return FakeTask(self.fault, self.raw, self.payload)
 
 
 class StabilityTests(unittest.TestCase):
@@ -71,11 +79,21 @@ class StabilityTests(unittest.TestCase):
         chrome.webview = FakeView()
         self.assertEqual({"ok": True}, chrome.evaluate_js("test", True))
         self.assertEqual(1, chrome.webview.scheduled)
+        chrome.webview = FakeView(raw=True)
+        self.assertEqual({"ok": True}, chrome.evaluate_js("test", True))
+        chrome.webview = FakeView(payload='null')
+        self.assertIsNone(chrome.evaluate_js('undefined', True))
+        chrome.webview = FakeView(payload=json.dumps('not-json'))
+        self.assertEqual('not-json', chrome.evaluate_js('test', True))
+        chrome.webview = FakeView(payload=json.dumps('keep raw'))
+        self.assertEqual('keep raw', chrome.evaluate_js('test', False))
         chrome.webview = FakeView(fault=True)
         self.assertIsNone(chrome.evaluate_js("test", True))
         chrome.webview = FakeView(invoke_required=False)
         self.assertIsNone(chrome.evaluate_js("test", True))
         self.assertEqual(0, chrome.webview.scheduled)
+        # Fire-and-forget GUI calls still schedule work but never wait for it.
+        self.assertIsNone(chrome.evaluate_js('test', False))
 
     def test_public_api_exposes_only_declared_methods(self):
         source = Path("app.py").read_text(encoding="utf-8")
